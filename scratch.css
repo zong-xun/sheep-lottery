@@ -205,3 +205,10 @@
 .a-bubble.big { font-size: calc(2 * var(--u)); background: #FFE7A6; border-color: #E0A93B; }
 .sp-mic { position: absolute; z-index: 7; width: calc(2.6 * var(--u)); left: calc(16.3 * var(--u)); bottom: calc(10.4 * var(--u)); transform: rotate(25deg); }
 @media (prefers-reduced-motion: reduce) { .sp-ring > svg, .sp-ring, .sp-glow, .a-ear, .sp-name { animation: none !important; } }
+
+/* ---------- 觀看模式 ---------- */
+.screen.viewer #settingsBtn, .screen.viewer [data-act] { display: none !important; }
+.screen.viewer .sc-tip { visibility: hidden; }
+.view-share label { display: block; font-size: 14px; color: #7a4a22; margin-bottom: 6px; line-height: 1.5; }
+.view-share label b { font-size: 17px; color: var(--lacquer-deep); display: block; }
+.view-share input { flex: 1; min-width: 240px; font: 15px var(--f-body); border: 1px solid #d9b77a; border-radius: 8px; padding: 8px 10px; background: #fffaf0; color: #4a1d0c; }

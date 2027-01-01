@@ -152,9 +152,9 @@
   S.isLocal = () => new URLSearchParams(location.search).has("local");
   S.roomFromUrl = () => (new URLSearchParams(location.search).get("room") || "").replace(/\D/g, "").slice(0, 6);
 
-  S.createSync = function ({ room, role, onState, onCmd, onPhones, onStatus }) {
+  S.createSync = function ({ room, role, onState, onCmd, onPhones, onStatus, onViewers, onMirror, onCar, onStroke }) {
     const status = s => onStatus && onStatus(s);
-    if (S.isLocal()) return localSync({ room, role, onState, onCmd, onPhones, status });
+    if (S.isLocal()) return localSync({ room, role, onState, onCmd, onPhones, status, onViewers, onMirror, onCar, onStroke });
     if (!window.firebase) { status("error:沒有載入 Firebase SDK（需要網路）"); return { publish() {}, send() {} }; }
     const cfg = window.SHEEP_CONFIG;
     if (!firebase.apps.length) firebase.initializeApp(cfg.firebase);
@@ -169,7 +169,8 @@
         cmdRef.on("child_added", snap => { const c = snap.val(); snap.ref.remove(); onCmd && onCmd(c); }, fail);
       });
       base.child("phones").on("value", s => onPhones && onPhones(s.val() ? Object.keys(s.val()).length : 0), fail);
-      let last = "";
+      base.child("viewers").on("value", s => onViewers && onViewers(s.val() ? Object.keys(s.val()).length : 0), fail);
+      let last = "", lastM = "";
       return {
         publish(state) {
           const json = JSON.stringify(state);
@@ -177,8 +178,26 @@
           last = json;
           base.child("state").set(JSON.parse(json)).catch(fail);
         },
+        // 觀看模式：完整畫面狀態、轉盤位置、刮痕（刮痕一筆一筆推，換一張卡就清掉）
+        mirror(m) {
+          const json = JSON.stringify(m);
+          if (json === lastM) return;
+          lastM = json;
+          base.child("mirror").set(JSON.parse(json)).catch(fail);
+        },
+        car(p) { base.child("car").set(p).catch(fail); },
+        stroke(sid, polys) { base.child("strokes").push({ r: sid, s: JSON.stringify(polys) }).catch(fail); },
+        clearStrokes() { base.child("strokes").remove().catch(fail); },
         send() {}
       };
+    }
+    if (role === "viewer") {
+      const me = base.child("viewers/" + phoneId() + Math.random().toString(36).slice(2, 5));
+      db.ref(".info/connected").on("value", s => { if (s.val()) { me.onDisconnect().remove(); me.set(Date.now()).catch(fail); } });
+      base.child("mirror").on("value", s => s.val() && onMirror && onMirror(s.val()), fail);
+      base.child("car").on("value", s => typeof s.val() === "number" && onCar && onCar(s.val()), fail);
+      base.child("strokes").on("child_added", s => { const v = s.val(); try { v && onStroke && onStroke(v.r, JSON.parse(v.s)); } catch (e) {} }, fail);
+      return { publish() {}, send() {} };
     }
     // phone
     const id = phoneId();
@@ -198,19 +217,45 @@
     return id;
   }
 
-  function localSync({ room, role, onState, onCmd, onPhones, status }) {
+  function localSync({ room, role, onState, onCmd, onPhones, status, onViewers, onMirror, onCar, onStroke }) {
     const bc = new BroadcastChannel("sheep2027-" + room);
     status("online");
     if (role === "tv") {
-      let last = null;
-      const seen = new Map();
-      const count = () => { const now = Date.now(); for (const [k, t] of seen) if (now - t > 9000) seen.delete(k); onPhones && onPhones(seen.size); };
+      let last = null, lastM = null, lastCar = null, strokes = [];
+      const seen = new Map(), views = new Map();
+      const count = () => {
+        const now = Date.now();
+        for (const m of [seen, views]) for (const [k, t] of m) if (now - t > 9000) m.delete(k);
+        onPhones && onPhones(seen.size); onViewers && onViewers(views.size);
+      };
       setInterval(count, 3000);
       bc.onmessage = ({ data }) => {
         if (data.t === "hello") { seen.set(data.id, Date.now()); count(); if (last) bc.postMessage({ t: "state", state: last }); }
+        if (data.t === "vhello") {
+          const isNew = !views.has(data.id); views.set(data.id, Date.now()); count();
+          if (isNew && lastM) { bc.postMessage({ t: "mirror", m: lastM }); if (lastCar != null) bc.postMessage({ t: "car", p: lastCar }); strokes.forEach(x => bc.postMessage(x)); }
+        }
         if (data.t === "cmd") onCmd && onCmd(data.cmd);
       };
-      return { publish(state) { last = JSON.parse(JSON.stringify(state)); bc.postMessage({ t: "state", state: last }); }, send() {} };
+      return {
+        publish(state) { last = JSON.parse(JSON.stringify(state)); bc.postMessage({ t: "state", state: last }); },
+        mirror(m) { lastM = JSON.parse(JSON.stringify(m)); bc.postMessage({ t: "mirror", m: lastM }); },
+        car(p) { lastCar = p; bc.postMessage({ t: "car", p }); },
+        stroke(sid, polys) { const x = { t: "stroke", r: sid, s: polys }; strokes.push(x); bc.postMessage(x); },
+        clearStrokes() { strokes = []; },
+        send() {}
+      };
+    }
+    if (role === "viewer") {
+      const id = "v" + Math.random().toString(36).slice(2, 8);
+      bc.onmessage = ({ data }) => {
+        if (data.t === "mirror") onMirror && onMirror(data.m);
+        if (data.t === "car") onCar && onCar(data.p);
+        if (data.t === "stroke") onStroke && onStroke(data.r, data.s);
+      };
+      const hello = () => bc.postMessage({ t: "vhello", id });
+      hello(); setInterval(hello, 3000);
+      return { publish() {}, send() {} };
     }
     const id = phoneId() + "-" + Math.random().toString(36).slice(2, 5);
     bc.onmessage = ({ data }) => { if (data.t === "state") onState && onState(data.state); };

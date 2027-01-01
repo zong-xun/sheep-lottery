@@ -13,6 +13,9 @@
     del(k) { try { localStorage.removeItem(k); } catch (e) {} }
   };
   const GAME_KEY = "scratch-game";
+  // 觀看模式（?view=1&room=XXXX）：給不在現場的親戚看，畫面完全跟著主電視，不能操作、不存任何東西
+  const VIEW = new URLSearchParams(location.search).has("view");
+  if (VIEW) $("screen").classList.add("viewer");
 
   const RULES = [
     ["隨機選人", "電視隨機選出下一位抽獎的家人"],
@@ -22,12 +25,12 @@
   ];
 
   // ---------- 設定、房號 ----------
-  let settings = store.get("sheep-settings", null) || {
+  let settings = (!VIEW && store.get("sheep-settings", null)) || {
     members: Sh.DEFAULT_MEMBERS.slice(), prizesText: Sh.DEFAULT_PRIZES, blessings: Sh.DEFAULT_BLESSINGS.slice()
   };
-  let room = Sh.roomFromUrl() || store.get("scratch-room", "") || String(Math.floor(1000 + Math.random() * 9000));
-  store.set("scratch-room", room);
-  $("roomChip").textContent = "房號 " + room;
+  let room = VIEW ? Sh.roomFromUrl() : Sh.roomFromUrl() || store.get("scratch-room", "") || String(Math.floor(1000 + Math.random() * 9000));
+  if (!VIEW) store.set("scratch-room", room);
+  $("roomChip").textContent = (VIEW ? "觀看 · 房號 " : "房號 ") + (room || "----");
 
   const prizesDef = () => Sh.parsePrizes(settings.prizesText);
 
@@ -37,7 +40,7 @@
     // tids：每張卡固定的卡面編號（號碼＝tid+1），抽走一張其他卡不會改號
     return { phase: "intro", open: false, step: 0, bags: Sh.shuffle(cards), tids: cards.map((_, i) => i), tid: null, done: [], current: null, hit: 0, picked: null, blessing: "", prize: null, strokes: [], log: [] };
   }
-  let G = store.get(GAME_KEY, null);
+  let G = VIEW ? null : store.get(GAME_KEY, null);
   if (!G || !Array.isArray(G.bags) || !G.phase) G = newGame();
   if (!Array.isArray(G.strokes)) G.strokes = [];
   if (!Array.isArray(G.tids) || G.tids.length !== G.bags.length) G.tids = G.bags.map((_, i) => i);
@@ -66,24 +69,36 @@
     };
   }
 
+  // 給觀看端的完整畫面狀態。卡片順序（哪張是什麼獎）打亂成排序後的清單，只留各獎剩幾張
+  function mirrorState() {
+    return { members: settings.members, prizesText: settings.prizesText, G: { ...G, bags: G.bags.slice().sort(), strokes: [] } };
+  }
+
   // ---------- 同步 ----------
-  let phones = 0, connected = false;
-  const sync = Sh.createSync({
-    room, role: "tv",
+  let phones = 0, viewers = 0, connected = false;
+  let gotMirror = false, viewBusy = false, pendingM = null, vStrokes = { sid: null, list: [] }, started = !VIEW;
+  const noSync = { publish() {}, send() {}, mirror() {}, car() {}, stroke() {}, clearStrokes() {} };
+  const sync = VIEW && !room ? noSync : Sh.createSync({
+    room, role: VIEW ? "viewer" : "tv",
     onCmd: handleCmd,
     onPhones: n => { phones = n; renderConn(); const q = $("qrPhones"); if (q) q.outerHTML = phonesHTML(); },
+    onViewers: n => { viewers = n; renderConn(); },
+    onMirror: m => applyMirror(m),
+    onCar: p => { carPos = p; if (car && G.phase === "choose") car.follow(p); },
+    onStroke: (r, polys) => viewStroke(r, polys),
     onStatus: s => {
       if (s.startsWith("error:")) { showBanner(s.slice(6)); connected = false; }
       else { connected = s === "online"; }
       renderConn();
     }
   });
-  function commit() { store.set(GAME_KEY, G); sync.publish(publicState()); }
+  function commit() { if (VIEW) return; store.set(GAME_KEY, G); sync.publish(publicState()); sync.mirror(mirrorState()); }
   let saveT = null;
-  const saveSoon = () => { if (!saveT) saveT = setTimeout(() => { saveT = null; store.set(GAME_KEY, G); }, 600); };
+  const saveSoon = () => { if (!VIEW && !saveT) saveT = setTimeout(() => { saveT = null; store.set(GAME_KEY, G); }, 600); };
   function renderConn() {
     $("connDot").classList.toggle("on", connected);
-    $("connText").textContent = (connected ? (Sh.isLocal() ? "本機測試" : "已連線") : "未連線") + " · 手機 " + phones + " 支";
+    if (VIEW) { $("connText").textContent = "觀看模式・" + (!connected ? "未連線" : gotMirror ? "同步中" : "等待主電視"); return; }
+    $("connText").textContent = (connected ? (Sh.isLocal() ? "本機測試" : "已連線") : "未連線") + " · 手機 " + phones + " 支" + (viewers ? ` · 觀看 ${viewers} 人` : "");
   }
   let bannerTimer;
   function showBanner(msg, ms) {
@@ -93,7 +108,7 @@
 
   // ---------- 指令 ----------
   function handleCmd(c) {
-    if (!c || !c.type || resumeEl) return;
+    if (VIEW || !c || !c.type || resumeEl) return;
     switch (c.type) {
       case "open": openScroll(); break;
       case "introPrev": introGo(-1); break;
@@ -101,7 +116,7 @@
       case "start": startGame(); break;
       case "go": goChoose(); break;
       case "pick": pick(+c.i); break;
-      case "carousel": if (G.phase === "choose" && car && Math.abs(+c.p) < 1e6) car.follow(+c.p); break;
+      case "carousel": if (G.phase === "choose" && car && Math.abs(+c.p) < 1e6) { car.follow(+c.p); relayCar(+c.p); } break;
       case "confirm": confirmBlessing(); break;
       case "scratch": onScratch(c.s, false); break;
       case "reveal": finishScratch(); break;
@@ -124,15 +139,17 @@
   let spPos = 0, spSpread = 1, spProg = 0;
   const SP_SLOT = 10.2, SP_SPAN = 4;
   const spWait = ms => new Promise(r => { spinTimer = setTimeout(r, ms); });
+  // 分頁在背景時瀏覽器會暫停 requestAnimationFrame，改用計時器讓輪盤照樣轉完（觀看端才等得到結果）
+  const next = f => document.hidden ? setTimeout(() => f(performance.now()), 30) : requestAnimationFrame(f);
   function spAnim(tok, from, to, ms, ease, set = v => { spPos = v; }) {
     return new Promise(r => {
       const t0 = performance.now();
       const f = now => {
         if (tok !== spinToken) return r(false);
         const k = Math.min(1, (now - t0) / ms); set(from + (to - from) * ease(k)); spDraw();
-        k < 1 ? requestAnimationFrame(f) : r(true);
+        k < 1 ? next(f) : r(true);
       };
-      requestAnimationFrame(f);
+      next(f);
     });
   }
   const spEaseOut = k => 1 - Math.pow(1 - k, 3.2);
@@ -152,15 +169,24 @@
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let steps = ((tIdx - G.hit) % n + n) % n;
     if (!reduce) while (steps < 18) steps += n;   // 人少時也至少轉一段
+    // 轉幾格、哪一種結局都記在 G.spin，觀看端照著重播同一段
+    G.spin = { id: Date.now(), from: G.hit, steps, mode: Math.random() };
     G.phase = "spin"; G.current = null; G.picked = null; G.tid = null; G.prize = null; G.strokes = []; carPos = 0;
     spPos = G.hit; spSpread = 0; spProg = 0;
     render(); commit();
-    const from = G.hit, end = G.hit + steps;
-    if (!reduce && steps) {
+    if (!(await playSpin(tok, G.spin))) return;
+    G.hit = tIdx; spPos = tIdx; spSpread = 0;
+    G.current = target; G.phase = "chosen"; justChosen = true;
+    render(); commit(); Sfx.chosen();
+    spAnim(tok, 0, 1, 450, spEaseOut, v => { spSpread = v; });
+  }
+  async function playSpin(tok, sp) {
+    const from = sp.from, end = sp.from + sp.steps, mode = sp.mode;
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches && sp.steps) {
       const lines = ["咚咚咚咚…", "會是誰呢～", "快停了快停了！"]; let li = 0;
       spinTalk = setInterval(() => spSay(lines[li++ % lines.length]), 1100);
       await spWait(300);
-      const mode = Math.random(); let ok;
+      let ok;
       if (mode < .34) ok = await spAnim(tok, from, end, 3900, spEaseOut);
       else {
         const stopAt = mode < .67 ? end - 1 + .12 : end + .12;
@@ -170,12 +196,9 @@
         if (ok) ok = await spAnim(tok, spPos, end, mode < .67 ? 620 : 420, spBack);
       }
       spStopTalk();
-      if (!ok || tok !== spinToken) return;
+      if (!ok) return false;
     }
-    G.hit = tIdx; spPos = tIdx; spSpread = 0;
-    G.current = target; G.phase = "chosen"; justChosen = true;
-    render(); commit(); Sfx.chosen();
-    spAnim(tok, 0, 1, 450, spEaseOut, v => { spSpread = v; });
+    return tok === spinToken;
   }
   function goChoose() { if (G.phase !== "chosen") return; G.phase = "choose"; render(); commit(); }
   function pick(i) {
@@ -194,7 +217,7 @@
     G.tids.splice(G.picked, 1);
     G.done.push(G.current);
     G.log.push({ who: G.current, prize: G.prize });
-    G.strokes = [];
+    G.strokes = []; G.sid = Date.now(); sync.clearStrokes();
     G.phase = "scratch"; render(); commit();
     Sfx.ready();
   }
@@ -206,6 +229,7 @@
     const polys = Sc.sanitize(raw);
     if (!polys.length || G.strokes.length > 5000) return;
     G.strokes.push(...polys);
+    sync.stroke(G.sid, polys);
     if (!fromTV && pad) pad.add(polys); // 電視自己刮的，Pad 已經畫過了
     const now = Date.now();
     if (now - lastScratchSfx > 90) { lastScratchSfx = now; Sfx.scratch(); }
@@ -215,7 +239,7 @@
   function checkCoverage() {
     const pct = pad ? pad.coverage() : 0;
     const bar = $("scPct"); if (bar) bar.style.setProperty("--p", Math.min(1, pct / Sc.THRESHOLD));
-    if (pct >= Sc.THRESHOLD && !resumeEl) finishScratch();
+    if (pct >= Sc.THRESHOLD && !resumeEl && !VIEW) finishScratch();
   }
   // 刮開一定比例（或手機按「直接打開」）→ 銀漆淡出 → 揭曉
   function finishScratch() {
@@ -232,6 +256,7 @@
   function nextRound() { if (G.phase !== "reveal") return; startSelect(); }
 
   function primary() {
+    if (VIEW) return;
     const p = G.phase;
     if (p === "intro") { if (!G.open) openScroll(); else if (G.step < Sh.INTRO_PAGES.length - 1) introGo(1); else startGame(); }
     else if (p === "chosen") goChoose();
@@ -355,6 +380,9 @@
     } else if (pg.key === "rules") {
       sub = "全家共用一支手機，輪到誰就交給誰";
       body = `<div class="rule-row">${RULES.map((r, i) => `<div class="rule-card"><span class="n">${i + 1}</span><b>${r[0]}</b><span>${r[1]}</span></div>`).join("")}</div>`;
+    } else if (VIEW) {
+      sub = "主電視正在等家人用手機連線";
+      body = `<div class="qr-row"><div class="qr-info"><span>你正在觀看模式，畫面會跟著主電視同步</span><span>抽獎、刮卡、中獎都會即時出現在這裡</span></div></div>`;
     } else {
       const url = phoneUrl();
       sub = "用手機相機掃描，打開刮刮樂遙控器";
@@ -363,7 +391,7 @@
         ${phonesHTML()}<span class="url">${esc(url)}</span></div></div>`;
     }
     const last = G.step === Sh.INTRO_PAGES.length - 1;
-    return `${corners()}<h2 class="scroll-title">${esc(pg.title)}</h2><p class="scroll-sub">${sub}</p><div class="scroll-body">${body}</div>
+    return `${corners()}<h2 class="scroll-title">${esc(VIEW && pg.key === "qr" ? "等待活動開始" : pg.title)}</h2><p class="scroll-sub">${sub}</p><div class="scroll-body">${body}</div>
       <div class="scroll-foot"><div class="scroll-actions">
         <button class="g-btn ghost" data-act="introPrev" type="button" ${G.step === 0 ? "disabled" : ""}>上一頁</button>
         ${last ? `<button class="g-btn" data-act="start" type="button">活動開始</button>` : `<button class="g-btn" data-act="introNext" type="button">下一頁</button>`}
@@ -402,7 +430,7 @@
     car = new Sc.Carousel($("tvCar"), {
       n: G.bags.length, pos: carPos, interactive,
       card: i => Sc.themedTicket(G.tids[i]), label: i => Sc.themeLabel(G.tids[i]),
-      onMove: p => { carPos = p; },
+      onMove: p => { carPos = p; relayCar(); },
       onChange: (i, first) => {
         const now = $("crNow"); if (now) now.innerHTML = crNowHTML(G.tids[i]);
         if (!first && Date.now() - lastTickSfx > 35) { lastTickSfx = Date.now(); Sfx.click(); }
@@ -410,7 +438,16 @@
       onPick: i => pick(i)
     });
     const orig = car._step;
-    car._step = t => { orig(t); carPos = car.pos; };
+    car._step = t => { orig(t); carPos = car.pos; relayCar(); };
+  }
+  // 轉盤位置轉給觀看端（每 0.1 秒最多一次，最後一個位置一定會送到）
+  let carRelayAt = 0, carRelayT = null;
+  function relayCar(to) {
+    if (VIEW) return;
+    const v = typeof to === "number" ? to : carPos;
+    const send = () => { carRelayAt = Date.now(); sync.car(+v.toFixed(3)); };
+    clearTimeout(carRelayT);
+    if (Date.now() - carRelayAt > 100) send(); else carRelayT = setTimeout(send, 110);
   }
   function confetti(count = 46) {
     const c = ["#F2D27E", "#FFF4E0", "#FFB3C1", "#E8C170", "#FFFFFF"]; let h = "";
@@ -513,16 +550,17 @@
       roll.innerHTML = wins + `<span class="a-gap"></span>` + wins + `<span class="a-gap"></span>`;
       roll.classList.add("on"); roll.style.animationDuration = `${Math.max(8, shownLog.length * 3)}s`;
     }
-    if (p === "choose") mountCarousel(true);
+    if (p === "choose") mountCarousel(!VIEW);
     else if (p === "picked" || p === "blessing") { mountCarousel(false); car.place(G.picked); car.root.classList.add("picked"); }
     if (p === "scratch") {
-      pad = new Sc.Pad($("tvCoat"), { interactive: true, onStroke: polys => onScratch(polys, true) });
+      pad = new Sc.Pad($("tvCoat"), { interactive: !VIEW, onStroke: polys => onScratch(polys, true) });
       if (G.strokes.length) pad.add(G.strokes);
       checkCoverage();
     }
   }
 
   stage.addEventListener("click", e => {
+    if (VIEW) return;
     const a = e.target.closest("[data-act]");
     if (a && !a.disabled) { handleCmd({ type: a.dataset.act }); return; }
     const b = e.target.closest("[data-pick]");
@@ -531,6 +569,7 @@
 
   // ---------- 鍵盤／遙控 ----------
   document.addEventListener("keydown", e => {
+    if (VIEW) { if (e.key === "m" || e.key === "M") toggleMusic(); return; }
     if (resumeEl) return;
     if (!$("settings").hidden) { if (e.key === "Escape") closeSettings(); return; }
     if (e.target.closest && e.target.closest("button") && (e.key === "Enter" || e.key === " ")) return;
@@ -547,15 +586,28 @@
     $("setPrizes").value = settings.prizesText;
     $("setBlessings").value = settings.blessings.join("\n");
     armReset(false);
+    $("viewUrl").value = viewUrl(); $("viewCopy").textContent = "複製";
     $("settings").hidden = false; $("setMembers").focus();
   }
   function closeSettings() { $("settings").hidden = true; }
   function restart() {
     clearTimeout(spinTimer); clearTimeout(revealTimer); clearTimeout(pickTimer); revealing = false;
-    G = newGame(); music(null); render(); commit(); closeSettings();
+    G = newGame(); sync.clearStrokes(); music(null); render(); commit(); closeSettings();
   }
   let armed = false;
   function armReset(on) { armed = on; $("setReset").textContent = on ? "再按一次，確定從頭開始" : "不改設定，從頭開始"; }
+  function viewUrl() {
+    const u = new URL("scratch-tv.html", location.href);
+    u.search = ""; u.hash = "";
+    u.searchParams.set("view", "1"); u.searchParams.set("room", room);
+    if (Sh.isLocal()) u.searchParams.set("local", "1");
+    return u.href;
+  }
+  $("viewCopy").onclick = async () => {
+    const inp = $("viewUrl");
+    try { await navigator.clipboard.writeText(inp.value); } catch (e) { inp.select(); document.execCommand("copy"); }
+    $("viewCopy").textContent = "已複製！";
+  };
   $("settingsBtn").onclick = openSettings;
   $("setClose").onclick = closeSettings;
   $("setReset").onclick = () => { if (!armed) return armReset(true); restart(); };
@@ -569,6 +621,80 @@
     restart();
   };
 
+  // ---------- 觀看端：收到主電視的畫面狀態就照著畫，換階段時補上動畫和音效 ----------
+  const arr = v => Array.isArray(v) ? v : v && typeof v === "object" ? Object.values(v) : [];
+  const flushView = () => { viewBusy = false; if (pendingM) { const m = pendingM; pendingM = null; applyMirror(m); } };
+  async function applyMirror(m) {
+    if (!VIEW) return;
+    if (viewBusy) { pendingM = m; return; }
+    const first = !gotMirror; gotMirror = true;
+    if (first) { $("banner").hidden = true; renderConn(); }
+    const prev = G, g = m.G || {};
+    settings = { ...settings, members: arr(m.members), prizesText: m.prizesText || "" };
+    // Firebase 會把 null 和空陣列拿掉，這裡補回來
+    G = { phase: "intro", open: false, step: 0, tid: null, current: null, hit: 0, picked: null, blessing: "", prize: null, ...g };
+    ["bags", "tids", "done", "log"].forEach(k => { G[k] = arr(g[k]); });
+    G.strokes = vStrokes.sid != null && vStrokes.sid === G.sid ? vStrokes.list : [];
+    const p = G.phase, pp = prev.phase;
+    const w = p === "intro" ? (G.open ? "intro" : null) : "bgm";
+    if (w !== want) { if (started) music(w); else want = w; }
+    if (first) {
+      if (p === "spin") { spPos = G.spin ? G.spin.from : G.hit; spSpread = 0; }
+      render(); return;
+    }
+    if (p === "spin" && G.spin && (pp !== "spin" || !prev.spin || prev.spin.id !== G.spin.id)) {
+      clearTimeout(spinTimer); spStopTalk();
+      carPos = 0; spPos = G.spin.from; spSpread = 0; spProg = 0;
+      render();
+      viewBusy = true;
+      await playSpin(++spinToken, G.spin);
+      return flushView();
+    }
+    if (p === "chosen" && pp === "spin") {
+      justChosen = true; spPos = G.hit; spSpread = 0;
+      render(); Sfx.chosen();
+      spAnim(spinToken, 0, 1, 450, spEaseOut, v => { spSpread = v; });
+      return;
+    }
+    if (p === "reveal" && pp === "scratch" && pad) {
+      viewBusy = true; pad.fade(); duck(true); Sfx.roll(.7);
+      await new Promise(r => setTimeout(r, 800));
+      duck(false); render(); Sfx.win(isBig());
+      return flushView();
+    }
+    render();
+    if (p === "picked" && pp !== "picked") Sfx.ding();
+    if (p === "scratch" && pp !== "scratch") Sfx.ready();
+  }
+  function viewStroke(r, raw) {
+    if (!VIEW) return;
+    const polys = Sc.sanitize(raw); if (!polys.length) return;
+    if (vStrokes.sid !== r) vStrokes = { sid: r, list: [] };
+    vStrokes.list.push(...polys);
+    if (G.sid !== r) return;
+    G.strokes = vStrokes.list;
+    if (G.phase === "scratch" && pad && !viewBusy) {
+      pad.add(polys); checkCoverage();
+      const now = Date.now(); if (now - lastScratchSfx > 90) { lastScratchSfx = now; Sfx.scratch(); }
+    }
+  }
+  // 瀏覽器要先點一下才能出聲音，所以觀看端先蓋一層「開始觀看」
+  function viewBoot() {
+    render(); renderConn();
+    addEventListener("resize", () => spDraw());
+    if (!room) { showBanner("網址少了房號，請跟主持人要完整的觀看連結"); return; }
+    showBanner(`正在連到房號 ${room} 的主電視…`);
+    const gate = document.createElement("div");
+    gate.className = "m-modal view-gate"; gate.style.zIndex = 40;
+    gate.innerHTML = `<div class="m-card"><div class="m-card-head">吳家除夕開運夜・觀看模式</div>
+      <div class="m-card-in"><p class="m-bless" style="font-size:calc(2.4 * var(--u))">畫面會跟著家裡的電視同步</p>
+      <span class="m-label">點下面的按鈕開始，會有音樂和音效</span></div>
+      <button class="m-btn" type="button" id="viewGo">開始觀看</button></div>`;
+    $("screen").appendChild(gate);
+    $("viewGo").onclick = () => { gate.remove(); started = true; Sfx.ac(); music(want); };
+    $("viewGo").focus();
+  }
+
   // ---------- 啟動 ----------
   let resumeEl = null;
   function boot() {
@@ -579,7 +705,9 @@
     else if (G.phase !== "intro") want = "bgm";
     else if (G.open) want = "intro";
   }
-  if (G.phase !== "intro") {
+  if (VIEW) {
+    viewBoot();
+  } else if (G.phase !== "intro") {
     const ended = G.phase === "end";
     resumeEl = document.createElement("div");
     resumeEl.className = "m-modal";

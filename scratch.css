@@ -1,0 +1,108 @@
+/* 吳家羊年刮刮樂：在 styles.css 之上加刮刮卡的樣式。卡片內的尺寸用 cqw（跟著卡片寬度），電視和手機長得一樣。 */
+
+/* ---------- 刮刮卡本體 ---------- */
+.sc-wrap { container-type: inline-size; width: 100%; }
+.sc-card {
+  position: relative; background-color: var(--tc1, var(--red-hi)); border: .7cqw solid var(--gold); border-radius: 3cqw;
+  padding: 2.6cqw 2.6cqw 2.2cqw; display: grid; gap: 2cqw; color: var(--cream);
+  box-shadow: 0 2cqw 5cqw rgba(60, 0, 8, .45);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Cpath d='M6 6h36v36h-28v-20h16v8h-6' fill='none' stroke='%23ffffff' stroke-opacity='.1' stroke-width='3'/%3E%3C/svg%3E");
+  background-size: 7cqw;
+}
+.sc-head { display: flex; align-items: center; gap: 2cqw; min-width: 0; }
+.sc-motif { flex: none; width: 9cqw; height: 9cqw; border-radius: 50%; background: var(--tbg, var(--cream)); border: .5cqw solid var(--gold); display: grid; place-items: center; }
+.sc-motif svg { width: 76%; height: 76%; }
+.sc-head b { font-family: var(--f-display); font-weight: 900; font-size: 5.6cqw; letter-spacing: .12em; white-space: nowrap; background: var(--gold-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.sc-no { flex: none; width: 8cqw; height: 8cqw; border-radius: 50%; background: var(--gold-grad); color: var(--red-deep); display: grid; place-items: center; font-weight: 900; font-size: 4.4cqw; font-variant-numeric: tabular-nums; }
+.sc-whom { margin-left: auto; font-size: 3.6cqw; font-weight: 700; color: var(--gold-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sc-area {
+  position: relative; aspect-ratio: 2 / 1; border-radius: 2cqw; overflow: hidden;
+  border: .6cqw solid var(--gold-deep);
+  background: radial-gradient(circle at 50% 50%, #FFFDF6, var(--tbg, var(--cream)) 75%);
+}
+.sc-prize { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5cqw; color: var(--red-ink); }
+.sc-num { font-size: 24cqw; font-weight: 900; line-height: .95; letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: #C8102E; text-shadow: .5cqw .5cqw 0 #F2D27E; }
+.sc-txt { font-size: 6cqw; font-weight: 900; letter-spacing: .12em; color: var(--red-deep); }
+.sc-name { font-size: 8cqw; font-weight: 900; text-align: center; line-height: 1.25; padding: 0 4cqw; color: var(--red-ink); }
+.sc-coat {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  cursor: grab; transition: opacity .7s ease-out;
+}
+.sc-coat:active { cursor: grabbing; }
+.sc-coat.gone { opacity: 0; pointer-events: none; }
+.sc-foot { text-align: center; font-size: 3.2cqw; color: var(--gold-hi); }
+
+/* ---------- 選卡小卡（沿用福袋格子的排法） ---------- */
+.sc-tile svg { width: 88%; height: 88%; }
+.p-bag.sc-tile { padding: 2px; }
+
+/* ---------- 電視：刮卡中、揭曉 ---------- */
+.sc-modal { background: rgba(40, 0, 5, .72); }
+.sc-big { position: relative; z-index: 4; width: calc(60 * var(--u)); display: flex; flex-direction: column; align-items: center; gap: calc(1.2 * var(--u)); animation: pop .45s cubic-bezier(.2, 1.4, .4, 1); }
+.sc-eyebrow { font-family: var(--f-display); font-weight: 900; font-size: calc(2.6 * var(--u)); color: var(--gold-hi); letter-spacing: .08em; text-align: center; }
+.sc-meter { width: 70%; height: calc(1.1 * var(--u)); border-radius: 999px; background: rgba(255, 244, 224, .18); overflow: hidden; border: 1px solid rgba(242, 210, 126, .5); }
+.sc-meter i { display: block; height: 100%; width: calc(var(--p, 0) * 100%); background: var(--gold-grad); transition: width .2s; }
+.sc-tip { margin: 0; font-size: calc(1.3 * var(--u)); color: #F6D9B8; text-align: center; }
+.sc-reveal { width: calc(56 * var(--u)); }
+.sc-tag { background: var(--gold-grad); color: var(--red-deep); padding: calc(.45 * var(--u)) calc(1.4 * var(--u)) calc(.45 * var(--u)) calc(2 * var(--u)); font-size: calc(1.9 * var(--u)); font-weight: 900; letter-spacing: .4em; }
+.sc-congrats { font-family: var(--f-display); font-size: calc(3 * var(--u)); font-weight: 900; color: var(--cream); text-align: center; }
+.sc-reveal .g-btn { margin-top: calc(.6 * var(--u)); }
+.m-modal.big .sc-reveal .sc-card { animation: scPulse 1.6s ease-in-out .6s infinite; }
+.m-modal.big .sc-tag { font-size: calc(2.4 * var(--u)); }
+@keyframes scPulse { 0%, 100% { box-shadow: 0 0 0 .6cqw #FFE27A, 0 0 8cqw #FFD76A; } 50% { box-shadow: 0 0 0 1cqw #FFF3B0, 0 0 14cqw #FFE27A; } }
+.sc-reveal .sc-area { animation: scShine 1s ease-out; }
+@keyframes scShine { from { filter: brightness(1.6); } }
+
+/* ---------- 手機 ---------- */
+.p-card.sc-p { padding: 22px 16px; gap: 12px; }
+.p-card.sc-p .sc-wrap { margin: 2px 0; }
+.p-wait svg.icon, .p-card svg.icon { width: 96px; height: 96px; }
+
+/* ---------- 選卡轉盤（3D 卡片牆） ---------- */
+.cr { position: relative; isolation: isolate; width: 100%; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; cursor: grab; }
+.cr:active { cursor: grabbing; }
+.cr-stage { position: absolute; inset: 0; }
+.cr-card { position: absolute; left: 50%; top: 50%; aspect-ratio: 5 / 6; will-change: transform; }
+.cr-card svg { width: 100%; height: 100%; display: block; pointer-events: none; }
+.cr-card .bag-no { left: -5%; top: -4%; min-width: 24%; box-shadow: 0 2px 4px rgba(60, 0, 8, .35); }
+.cr-card:not(.on) svg { filter: brightness(.78) saturate(.85); }
+.cr-card.on svg { filter: drop-shadow(0 0 10px rgba(255, 226, 122, .95)); animation: crBounce .32s ease-out; }
+@keyframes crBounce { 40% { transform: scale(1.07) translateY(-3%); } }
+.cr.picked .cr-card.on { animation: crPick 1.2s ease-in-out infinite; }
+@keyframes crPick { 50% { filter: drop-shadow(0 0 18px #FFE27A) brightness(1.15); } }
+.cr-now { margin: 0; font-family: var(--f-display); font-weight: 900; text-align: center; letter-spacing: .12em; display: flex; align-items: center; justify-content: center; gap: .5em; min-height: 1.4em; }
+.cr-no { font-family: var(--f-body); letter-spacing: 0; display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; padding: 0 .3em; border-radius: 999px; background: #C8102E; color: var(--gold-hi); font-size: .7em; border: 2px solid var(--gold); font-variant-numeric: tabular-nums; }
+
+/* 電視 */
+.m-stage .tv-cr { height: calc(24 * var(--u)); flex: none; }
+.m-stage .tv-cr .cr-card { width: calc(16.5 * var(--u)); }
+.m-stage .tv-cr .bag-no { font-size: calc(2.4 * var(--u)); }
+.m-stage .cr-now { font-size: calc(2.8 * var(--u)); color: var(--red-ink); }
+
+/* 手機 */
+.p-choose { width: 100%; max-width: 420px; display: grid; justify-items: center; gap: 6px; }
+.p-cr { height: 250px; margin: 0 -16px; width: calc(100% + 32px); }
+.p-cr .cr-card { width: 170px; }
+.p-cr .bag-no { font-size: 17px; }
+.p-choose .cr-now { color: var(--gold-hi); font-size: 26px; margin-bottom: 8px; }
+
+/* ---------- 選定動畫：卡片飛到中間、翻面、發光 ---------- */
+.pick-modal { background: radial-gradient(circle at 50% 45%, rgba(255, 210, 90, .45), rgba(50, 0, 6, .85) 65%); align-content: center; gap: calc(3 * var(--u)); }
+.pick-fly { position: relative; z-index: 2; perspective: calc(120 * var(--u)); }
+.pick-card { position: relative; width: calc(19 * var(--u)); aspect-ratio: 5 / 6; animation: pickFly 1s cubic-bezier(.2, 1.3, .4, 1) both, pickGlow 1.2s ease-in-out 1s infinite; }
+.pick-card svg { width: 100%; height: 100%; display: block; }
+.pick-card .bag-no { left: -5%; top: -4%; min-width: 24%; font-size: calc(2.6 * var(--u)); }
+@keyframes pickFly { 0% { transform: translateY(40%) scale(.45) rotateY(0); opacity: .3; } 55% { transform: translateY(-4%) scale(1.08) rotateY(360deg); opacity: 1; } 100% { transform: none; } }
+@keyframes pickGlow { 0%, 100% { filter: drop-shadow(0 0 calc(1.5 * var(--u)) #FFE27A); } 50% { filter: drop-shadow(0 0 calc(4 * var(--u)) #FFF3B0); } }
+.pick-name { position: relative; z-index: 2; margin: 0; display: grid; justify-items: center; gap: calc(.4 * var(--u)); animation: rise .5s .5s both; }
+.pick-name span { font-size: calc(2 * var(--u)); font-weight: 700; color: var(--cream); }
+.pick-name b { font-family: var(--f-display); font-size: calc(6 * var(--u)); letter-spacing: .15em; padding-left: .15em; background: var(--gold-grad); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 calc(.3 * var(--u)) 0 rgba(80, 0, 10, .6)); }
+
+/* 手機：選定畫面 */
+.p-picked { display: grid; justify-items: center; gap: 18px; perspective: 900px; }
+.p-picked .pick-card { width: 200px; animation: pickFly 1s cubic-bezier(.2, 1.3, .4, 1) both, pickGlowP 1.2s ease-in-out 1s infinite; }
+.p-picked .pick-card .bag-no { font-size: 20px; }
+@keyframes pickGlowP { 0%, 100% { filter: drop-shadow(0 0 10px #FFE27A); } 50% { filter: drop-shadow(0 0 26px #FFF3B0); } }
+.p-picked .pick-name span { font-size: 18px; }
+.p-picked .pick-name b { font-size: 40px; }

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#A90C21">
+  <title>吳家羊年摸彩（手機）</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-database-compat.js"></script>
+</head>
+<body class="phone-body">
+  <svg class="p-flap" viewBox="0 0 390 150" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H390V60Q195 190 0 60Z"/></svg>
+  <header class="p-top">
+    <b>吳家羊年摸彩</b>
+    <span class="p-conn"><i id="dot"></i><span id="conn">連線中</span></span>
+  </header>
+  <div id="err" class="p-err" hidden></div>
+  <main class="p-main" id="main" aria-live="polite"></main>
+  <footer class="p-foot" id="foot">全家共用的抽獎手機</footer>
+
+  <script src="./config.js"></script>
+  <script src="./shared.js"></script>
+  <script src="./phone.js"></script>
+</body>
+</html>

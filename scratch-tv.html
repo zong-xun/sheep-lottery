@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>吳家羊年刮刮樂（電視）</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./scratch.css">
+  <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-database-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+</head>
+<body class="tv-body">
+  <audio id="introMusic" src="./assets/intro.mp3" loop preload="auto"></audio>
+  <audio id="bgMusic" src="./assets/bgm.mp3" loop preload="auto"></audio>
+
+  <main class="screen" id="screen">
+    <div id="stage"></div>
+    <div class="status">
+      <span class="chip" id="connChip"><span class="dot" id="connDot"></span><span id="connText">連線中</span></span>
+      <span class="chip" id="roomChip">房號 ----</span>
+      <button class="chip btn" id="musicBtn" type="button">音樂：開</button>
+      <button class="chip btn" id="settingsBtn" type="button">設定</button>
+    </div>
+    <div class="banner" id="banner" hidden></div>
+  </main>
+
+  <div class="settings" id="settings" hidden>
+    <div class="settings-card" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+      <h2 id="setTitle">刮刮樂設定</h2>
+      <div class="settings-grid">
+        <div><label for="setMembers"><b>參加的家人</b>一行一位，每人抽一次。</label><textarea id="setMembers"></textarea></div>
+        <div><label for="setPrizes"><b>獎品與數量</b>格式：獎品名稱 × 數量。刮刮卡張數＝總數量。和福袋版共用。</label><textarea id="setPrizes"></textarea></div>
+        <div><label for="setBlessings"><b>新年祝福</b>一行一句，選到刮刮卡時隨機出現。</label><textarea id="setBlessings"></textarea></div>
+      </div>
+      <div class="row">
+        <button class="hbtn" id="setApply" type="button">儲存並從頭開始</button>
+        <button class="hbtn warn" id="setReset" type="button">不改設定，從頭開始</button>
+        <button class="hbtn ghost" id="setClose" type="button">關閉</button>
+      </div>
+      <p class="note">從頭開始會清掉這一輪的抽獎紀錄。電視遙控／鍵盤：<kbd>Enter</kbd> 或 <kbd>→</kbd> 下一步、<kbd>←</kbd> 上一頁、<kbd>S</kbd> 設定、<kbd>M</kbd> 音樂。手機沒電時，電視上可以用滑鼠拖或 <kbd>←</kbd> <kbd>→</kbd> 挑卡、用滑鼠刮；刮卡時按 <kbd>Enter</kbd> 直接打開。</p>
+    </div>
+  </div>
+
+  <script src="./config.js"></script>
+  <script src="./shared.js"></script>
+  <script src="./scratch-card.js"></script>
+  <script src="./scratch-tv.js"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-/* 吳家羊年摸彩：手機端（遙控器）。只顯示電視送來的狀態，按鈕送指令給電視。 */
+/* 吳家除夕開運夜（福袋版）：手機端（遙控器）。只顯示電視送來的狀態，按鈕送指令給電視。 */
 (function () {
   const Sh = window.Sheep;
   const $ = id => document.getElementById(id);

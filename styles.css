@@ -1,4 +1,4 @@
-/* 吳家羊年摸彩 —— C 版「現代年味」：中國紅＋金箔＋米色紙，春聯、燈籠、紅包、窗花、過年小羊 */
+/* 吳家除夕開運夜 —— C 版「現代年味」：中國紅＋金箔＋米色紙，春聯、燈籠、紅包、窗花、過年小羊 */
 :root {
   --red: #B80F24;          /* 底色 */
   --red-hi: #D61A31;       /* 春聯、紅包 */
@@ -309,3 +309,22 @@ button:focus-visible { outline: 3px solid #FFE08A; outline-offset: 3px; }
 .bag-tile .bag-no { font-size: calc(var(--t) * .17); }
 .p-bag .bag-no { font-size: 14px; min-width: 26px; }
 .p-sub { color: var(--cream); font-size: 14px; text-align: center; margin: -8px 0 12px; }
+
+/* ---------- 開場封面標題：米色底板＋紅字「吳家除夕開運夜」，下面四顆金幣「羊運當頭」 ---------- */
+.cover-title {
+  position: relative; display: grid; justify-items: center; gap: calc(1.2 * var(--u));
+  background: var(--cream); border: calc(.3 * var(--u)) solid #D9A441; border-radius: calc(1.2 * var(--u));
+  box-shadow: inset 0 0 0 calc(.5 * var(--u)) var(--cream), inset 0 0 0 calc(.65 * var(--u)) #C8102E, 0 calc(1 * var(--u)) calc(2.4 * var(--u)) rgba(60, 0, 8, .35);
+  padding: calc(2 * var(--u)) calc(4.5 * var(--u));
+}
+.scroll-closed .cover-title h1 {
+  margin: 0; font-family: var(--f-display); font-weight: 900; font-size: calc(5 * var(--u)); line-height: 1.2;
+  letter-spacing: .14em; padding-left: .14em; color: var(--red-ink); background: none; -webkit-background-clip: border-box; background-clip: border-box; filter: none;
+}
+.cover-coins { display: flex; gap: calc(1.4 * var(--u)); }
+.cover-coins span {
+  width: calc(7.2 * var(--u)); height: calc(7.2 * var(--u)); border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, #FFF0B8, #E8C170 55%, #C9963A);
+  font-family: var(--f-display); font-weight: 900; font-size: calc(4.2 * var(--u)); color: var(--red-dark);
+  box-shadow: 0 calc(.4 * var(--u)) calc(.8 * var(--u)) rgba(60, 0, 8, .35);
+}

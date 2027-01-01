@@ -1,4 +1,4 @@
-/* 吳家羊年刮刮樂：電視端（主控）。流程：選人 → 選一張刮刮卡 → 唸祝福 → 手機刮、電視同步刮開 → 揭曉。
+/* 吳家除夕開運夜（刮刮樂版）：電視端（主控）。流程：選人 → 選一張刮刮卡 → 唸祝福 → 手機刮、電視同步刮開 → 揭曉。
    家人、獎品、祝福沿用福袋版的設定；遊戲進度另外存，兩個版本互不影響。 */
 (function () {
   const Sh = window.Sheep, Sc = window.ScratchCard;
@@ -274,8 +274,8 @@
   const stage = $("stage");
   function frame(withTitle = true) {
     return `<div class="couplet l"><span>${esc(Sh.COUPLETS[0])}</span></div><div class="couplet r"><span>${esc(Sh.COUPLETS[1])}</span></div>` +
-      (withTitle ? `<svg class="lantern l" viewBox="0 0 60 110" aria-hidden="true"><use href="#lanternC"/></svg><svg class="lantern r" viewBox="0 0 60 110" aria-hidden="true"><use href="#lanternC"/></svg>
-      <div class="plaque"><span>吳家羊年刮刮樂</span></div>${Sh.sheep("sl")}${Sh.sheep("sr")}` : "");
+      (withTitle ? `<svg class="a-lan l" viewBox="0 0 60 110" aria-hidden="true"><use href="#lanternC"/></svg><svg class="a-lan r" viewBox="0 0 60 110" aria-hidden="true"><use href="#lanternC"/></svg>
+      <div class="plaque"><span>吳家除夕開運夜</span></div>` : "");
   }
   const corners = () => ["tl", "tr", "bl", "br"].map(c => `<svg class="corner ${c}" viewBox="0 0 36 36" aria-hidden="true"><use href="#corner"/></svg>`).join("");
   const flap = () => `<svg class="flap" viewBox="0 0 360 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H360V6Q180 34 0 6Z"/></svg>`;
@@ -331,14 +331,17 @@
       </div><div class="dots">${Sh.INTRO_PAGES.map((_, i) => `<i class="${i === G.step ? "on" : ""}"></i>`).join("")}</div></div>`;
   }
 
-  const nameSize = m => `calc(${String(m).length <= 4 ? 7.4 : String(m).length <= 6 ? 6 : 4.6} * var(--u))`;
+  // 名字越長字越小，一律單行
+  const nameSize = m => { const L = String(m).length; return `calc(${L <= 4 ? 9 : L <= 6 ? 7.4 : L <= 8 ? 6 : 5} * var(--u))`; };
+  // 頭像輪轉：中間那位有金環，兩側只顯示頭像（名字只在下面大字出現一次）
   function stripHTML() {
     const n = settings.members.length, half = Math.min(2, Math.floor((n - 1) / 2));
     let h = "";
     for (let o = -half; o <= half; o++) {
-      const idx = ((G.hit + o) % n + n) % n, m = settings.members[idx];
-      const av = `<div class="av">${esc(Sh.avatarText(m))}</div>`;
-      h += `<div class="who ${o === 0 ? "c" : ""} ${G.done.includes(m) ? "done" : ""}">${o === 0 ? `<div class="ringwrap"><svg class="ring" viewBox="0 0 170 170" aria-hidden="true"><use href="#ring"/></svg>${av}</div>` : av}<span>${esc(m)}</span></div>`;
+      const idx = ((G.hit + o) % n + n) % n, m = settings.members[idx], t = esc(Sh.avatarText(m));
+      h += o === 0
+        ? `<div class="a-center"><svg viewBox="0 0 170 170" aria-hidden="true"><use href="#ring"/></svg><i class="a-ear l"></i><i class="a-ear r"></i><div class="a-av">${t}</div><div class="a-wool"><i></i><i></i><i></i></div></div>`
+        : `<div class="a-av ${Math.abs(o) === 1 ? "near" : "far"} ${G.done.includes(m) ? "done" : ""}">${t}</div>`;
     }
     return h;
   }
@@ -379,7 +382,7 @@
       if (!wrap) {
         stage.innerHTML = `${frame(false)}<div class="scroll-wrap" id="scroll">
           <div class="scroll-panel left"></div><div class="scroll-panel right"></div>
-          <div class="scroll-closed"><div class="closed-sheep">${Sh.sheep("cs1")}${Sh.sheep("cs2")}</div><h1>吳家羊年刮刮樂</h1><button class="seal-btn" data-act="open" type="button">開始</button></div>
+          <div class="scroll-closed"><div class="closed-sheep">${Sh.sheep("cs1")}${Sh.sheep("cs2")}</div><div class="cover-title"><h1>吳家除夕開運夜</h1><div class="cover-coins"><span>羊</span><span>運</span><span>當</span><span>頭</span></div></div><button class="seal-btn" data-act="open" type="button">開始</button></div>
           <div class="scroll-content" id="scrollContent"></div></div>`;
         wrap = $("scroll");
         if (G.open) { wrap.querySelectorAll("*").forEach(e => (e.style.transition = "none")); wrap.classList.add("open"); requestAnimationFrame(() => wrap.querySelectorAll("*").forEach(e => (e.style.transition = ""))); }
@@ -390,18 +393,18 @@
     }
     let main = "", modal = "";
     if (p === "spin" || p === "chosen") {
-      main = `<span class="st-eyebrow">${p === "chosen" ? "輪到你刮囉" : "下一位幸運兒"}</span>
-        <div class="strip" id="strip">${stripHTML()}</div>
-        <p class="big-name" id="bigname" style="font-size:${nameSize(p === "chosen" ? G.current : settings.members[G.hit])}">${p === "chosen" ? who : esc(settings.members[G.hit])}</p>
-        <p class="st-pill">${p === "chosen" ? `請把手機交給 ${who}，按「開始選卡」` : "抽選中…"}</p>`;
+      main = `<span class="a-eyebrow">${p === "chosen" ? "輪到你刮囉" : "下一位幸運兒"}</span>
+        <div class="a-strip" id="strip">${stripHTML()}</div>
+        <p class="a-name" id="bigname" style="font-size:${nameSize(p === "chosen" ? G.current : settings.members[G.hit])}">${p === "chosen" ? who : esc(settings.members[G.hit])}</p>
+        <p class="a-hint">${p === "chosen" ? `請把手機交給 <b>${who}</b>，按「開始選卡」` : "抽選中…"}</p>`;
     } else if (p === "choose" || p === "picked" || p === "blessing") {
-      main = `<span class="st-eyebrow">${p === "choose" ? "請在手機上選一張刮刮卡" : `選了 ${esc(cardNo())}`}</span><p class="st-who">輪到：${who}</p>
+      main = `<span class="a-eyebrow">${p === "choose" ? `${who}・請在手機上選一張刮刮卡` : `${who}・選了 ${esc(cardNo())}`}</span>
         <div class="tv-cr" id="tvCar"></div><p class="cr-now" id="crNow"></p>
-        <p class="st-pill">${p === "choose" ? "在手機上左右滑動挑卡 · 用力一甩會轉好幾圈" : `${who} 選好了！`}</p>`;
+        <p class="a-hint">${p === "choose" ? "左右滑動挑卡 · 用力一甩會轉好幾圈" : `${who} 選好了！`}</p>`;
     } else if (p === "scratch" || p === "reveal") {
-      main = `<span class="st-eyebrow">選了 ${esc(cardNo())}</span><p class="st-who">輪到：${who}</p>`;
+      main = `<span class="a-eyebrow">${who}・選了 ${esc(cardNo())}</span>`;
     } else if (p === "end") {
-      main = `<div class="st-end"><span class="st-eyebrow">本屆吳家羊年刮刮樂</span><p class="st-end-b">圓滿結束</p><p class="st-pill">感謝大家的參與 · 羊年行運 事事如意</p><div class="end-sheep">${Sh.sheep("e1")}${Sh.sheep("e2")}</div></div>`;
+      main = `<div class="st-end"><span class="st-eyebrow">吳家除夕開運夜</span><p class="st-end-b">圓滿結束</p><p class="st-pill">感謝大家的參與 · 祝大家羊運當頭 事事如意</p><div class="end-sheep">${Sh.sheep("e1")}${Sh.sheep("e2")}</div></div>`;
     }
     if (p === "picked") {
       const t = Sc.themeOf(G.tid);
@@ -436,12 +439,31 @@
     const hiding = p === "scratch";
     const shownLog = hiding ? G.log.slice(0, -1) : G.log;
     const shownLeft = name => leftOf(name) + (hiding && name === G.prize ? 1 : 0);
-    const side = `<aside class="m-side">
-      <div class="hb hb-count">${flap()}<div><span class="hb-t">剩餘人數</span><b>${eligible().length}</b></div><div><span class="hb-t">剩餘卡片</span><b>${G.bags.length + (hiding ? 1 : 0)}</b></div></div>
-      <div class="hb">${flap()}<span class="hb-t">剩餘獎項</span>${defs.map(d => { const q = shownLeft(d.name); return `<div class="hb-row ${q ? "" : "out"}"><span>${esc(d.name)}</span><i></i><b>${q ? "×" + q : "抽完"}</b></div>`; }).join("")}</div>
-      <div class="hb hb-log">${flap()}<span class="hb-t">中獎紀錄</span><ol>${shownLog.slice().reverse().map(r => `<li><span>${esc(r.who)}</span><b>${esc(r.prize)}</b></li>`).join("") || `<li class="m-empty">刮中的獎品會列在這裡</li>`}</ol></div>
-    </aside>`;
-    stage.innerHTML = `${frame()}<div class="m-body"><section class="m-stage">${corners()}${main}</section>${side}</div>${modal}`;
+    // 底部資訊條：剩幾人幾張｜還有哪些獎（抽完的不顯示）｜最新中獎（放不下就自動輪播）
+    const short = name => { const [num, rest] = Sh.splitPrize(name); return num || rest; };
+    const chips = defs.map(d => [d, shownLeft(d.name)]).filter(([, q]) => q > 0)
+      .map(([d, q]) => `<span class="a-chip">${esc(short(d.name))}<i>×${q}</i></span>`).join("");
+    const wins = shownLog.slice().reverse().map(r => `<span class="a-win">${esc(Sh.avatarText(r.who))}<b>${esc(short(r.prize))}</b></span>`).join("");
+    const bar = `<div class="a-bar">
+      <div class="a-count">剩 <b>${eligible().length}</b> 人 ・ <b>${G.bags.length + (hiding ? 1 : 0)}</b> 張</div><i class="a-sep"></i>
+      <div class="a-chips">${chips || `<span class="a-chip">獎品全部抽完</span>`}</div><i class="a-sep"></i>
+      <div class="a-ticker"><span class="a-lab">最新中獎</span><div class="a-track" id="aTrack"><div class="a-roll">${wins || `<span class="a-empty">還沒有人中獎</span>`}</div></div></div>
+    </div>`;
+    // 可愛裝飾：舞台背景的祥雲、梅花，資訊列兩端的小羊（會講話）和鞭炮
+    const cloud = (pos, d) => `<svg class="a-cloud" style="${pos};animation-delay:${d}s" viewBox="0 0 120 60" aria-hidden="true"><use href="#cloud"/></svg>`;
+    const blossom = (pos, d) => `<svg class="a-blos" style="${pos};animation-delay:${d}s" viewBox="0 0 40 40" aria-hidden="true">${Sc.motif("peony")}</svg>`;
+    const deco = p === "end" ? "" : cloud("left:3%;top:8%", 0) + cloud("right:4%;top:14%", -3) + cloud("left:6%;bottom:10%", -1.5) + cloud("right:7%;bottom:8%", -4)
+      + blossom("left:14%;top:40%", 0) + blossom("right:13%;top:46%", -2);
+    const lines = { spin: "誰會是下一位呢？", chosen: "換你囉～加油！", choose: "挑一張順眼的！", end: "新年快樂～" };
+    const buddies = `${Sh.sheep("a-sheep l")}${Sh.sheep("a-sheep r")}${lines[p] ? `<div class="a-bubble">${lines[p]}</div>` : ""}
+      <svg class="a-fc l" viewBox="0 0 40 100" aria-hidden="true"><use href="#firecracker"/></svg><svg class="a-fc r" viewBox="0 0 40 100" aria-hidden="true"><use href="#firecracker"/></svg>`;
+    stage.innerHTML = `${frame()}<section class="m-stage a-stage">${deco}${main}</section>${bar}${buddies}${modal}`;
+    const track = $("aTrack");
+    if (track && wins && track.scrollWidth > track.clientWidth + 2) {
+      const roll = track.firstElementChild;
+      roll.innerHTML = wins + `<span class="a-gap"></span>` + wins + `<span class="a-gap"></span>`;
+      roll.classList.add("on"); roll.style.animationDuration = `${Math.max(8, shownLog.length * 3)}s`;
+    }
     if (p === "choose") mountCarousel(true);
     else if (p === "picked" || p === "blessing") { mountCarousel(false); car.place(G.picked); car.root.classList.add("picked"); }
     if (p === "scratch") {

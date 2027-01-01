@@ -1,6 +1,10 @@
-/* 吳家羊年刮刮樂：刮漆核心（電視、手機共用）
+/* 吳家除夕開運夜（刮刮樂版）：刮漆核心（電視、手機共用）
    座標一律用 0–1000 的比例值傳送，電視和手機畫面大小不同，刮痕位置還是一樣。 */
 (function () {
+  // 刮刮樂版開場第一頁的標題（福袋版維持 shared.js 裡的原標題）
+  if (window.Sheep && Array.isArray(window.Sheep.INTRO_PAGES)) {
+    window.Sheep.INTRO_PAGES = window.Sheep.INTRO_PAGES.map(p => p.key === "open" ? { ...p, title: "吳家除夕開運夜 開跑！" } : p);
+  }
   const BRUSH = 0.12;          // 筆刷粗細＝刮區寬度的比例
   const COV_W = 120, COV_H = 60; // 算「刮開幾成」用的小畫布（刮區固定 2:1）
   const MAX_POLY = 400;

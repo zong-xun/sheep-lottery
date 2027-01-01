@@ -1,4 +1,4 @@
-/* 吳家羊年摸彩：電視端（主控）。完整遊戲狀態只存在這台電視，手機只送指令。 */
+/* 吳家除夕開運夜（福袋版）：電視端（主控）。完整遊戲狀態只存在這台電視，手機只送指令。 */
 (function () {
   const Sh = window.Sheep;
   const $ = id => document.getElementById(id);
@@ -209,7 +209,7 @@
   function frame(withTitle = true) {
     return `<div class="couplet l"><span>${esc(Sh.COUPLETS[0])}</span></div><div class="couplet r"><span>${esc(Sh.COUPLETS[1])}</span></div>` +
       (withTitle ? `<svg class="lantern l" viewBox="0 0 60 110" aria-hidden="true"><use href="#lanternC"/></svg><svg class="lantern r" viewBox="0 0 60 110" aria-hidden="true"><use href="#lanternC"/></svg>
-      <div class="plaque"><span>吳家羊年摸彩</span></div>${Sh.sheep("sl")}${Sh.sheep("sr")}` : "");
+      <div class="plaque"><span>吳家除夕開運夜</span></div>${Sh.sheep("sl")}${Sh.sheep("sr")}` : "");
   }
   const corners = () => ["tl", "tr", "bl", "br"].map(c => `<svg class="corner ${c}" viewBox="0 0 36 36" aria-hidden="true"><use href="#corner"/></svg>`).join("");
   const flap = () => `<svg class="flap" viewBox="0 0 360 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H360V6Q180 34 0 6Z"/></svg>`;
@@ -304,7 +304,7 @@
       if (!wrap) {
         stage.innerHTML = `${frame(false)}<div class="scroll-wrap" id="scroll">
           <div class="scroll-panel left"></div><div class="scroll-panel right"></div>
-          <div class="scroll-closed"><div class="closed-sheep">${Sh.sheep("cs1")}${Sh.sheep("cs2")}</div><h1>吳家羊年歡聚除夕夜</h1><button class="seal-btn" data-act="open" type="button">開始</button></div>
+          <div class="scroll-closed"><div class="closed-sheep">${Sh.sheep("cs1")}${Sh.sheep("cs2")}</div><div class="cover-title"><h1>吳家除夕開運夜</h1><div class="cover-coins"><span>羊</span><span>運</span><span>當</span><span>頭</span></div></div><button class="seal-btn" data-act="open" type="button">開始</button></div>
           <div class="scroll-content" id="scrollContent"></div></div>`;
         wrap = $("scroll");
         if (G.open) { wrap.querySelectorAll("*").forEach(e => (e.style.transition = "none")); wrap.classList.add("open"); requestAnimationFrame(() => wrap.querySelectorAll("*").forEach(e => (e.style.transition = ""))); }
@@ -323,7 +323,7 @@
     } else if (p === "choose" || p === "blessing" || p === "opening" || p === "reveal") {
       main = `<span class="st-eyebrow">${p === "choose" ? "請在手機上選一個福袋" : `選了第 ${G.picked + 1} 號福袋`}</span><p class="st-who">輪到：${who}</p>${bagGrid()}`;
     } else if (p === "end") {
-      main = `<div class="st-end"><span class="st-eyebrow">本屆吳家羊年摸彩活動</span><p class="st-end-b">圓滿結束</p><p class="st-pill">感謝大家的參與 · 羊年行運 事事如意</p><div class="end-sheep">${Sh.sheep("e1")}${Sh.sheep("e2")}</div></div>`;
+      main = `<div class="st-end"><span class="st-eyebrow">吳家除夕開運夜</span><p class="st-end-b">圓滿結束</p><p class="st-pill">感謝大家的參與 · 祝大家羊運當頭 事事如意</p><div class="end-sheep">${Sh.sheep("e1")}${Sh.sheep("e2")}</div></div>`;
     }
     if (p === "blessing") {
       modal = `<div class="m-modal"><div class="c-card">${corners()}

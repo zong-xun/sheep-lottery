@@ -1,4 +1,4 @@
-/* 吳家羊年刮刮樂：手機端（遙控器）。刮的時候每 0.1 秒把刮痕送給電視，電視決定何時揭曉。 */
+/* 吳家除夕開運夜（刮刮樂版）：手機端（遙控器）。刮的時候每 0.1 秒把刮痕送給電視，電視決定何時揭曉。 */
 (function () {
   const Sh = window.Sheep, Sc = window.ScratchCard;
   const $ = id => document.getElementById(id);

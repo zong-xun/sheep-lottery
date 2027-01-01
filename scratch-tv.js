@@ -117,26 +117,65 @@
     if (G.phase !== "intro" || !G.open || G.step !== Sh.INTRO_PAGES.length - 1) return;
     music("bgm"); startSelect();
   }
-  let spinTimer = null;
-  function startSelect() {
-    clearTimeout(spinTimer);
+  // ---------- 抽下一位：頭像輪盤 ----------
+  // 頭像排成一條往左滑、越轉越慢。快停時隨機三種結局（直接停／停頓後再往前一格／停頓後晃一下不動），
+  // 看停頓猜不到結果。停下後兩側頭像退開，中間金環彈一下、羊耳朵抖、飄彩帶。
+  let spinTimer = null, spinToken = 0, spinTalk = null, justChosen = false;
+  let spPos = 0, spSpread = 1, spProg = 0;
+  const SP_SLOT = 10.2, SP_SPAN = 4;
+  const spWait = ms => new Promise(r => { spinTimer = setTimeout(r, ms); });
+  function spAnim(tok, from, to, ms, ease, set = v => { spPos = v; }) {
+    return new Promise(r => {
+      const t0 = performance.now();
+      const f = now => {
+        if (tok !== spinToken) return r(false);
+        const k = Math.min(1, (now - t0) / ms); set(from + (to - from) * ease(k)); spDraw();
+        k < 1 ? requestAnimationFrame(f) : r(true);
+      };
+      requestAnimationFrame(f);
+    });
+  }
+  const spEaseOut = k => 1 - Math.pow(1 - k, 3.2);
+  const spBack = k => 1 + 3.2 * Math.pow(k - 1, 3) + 2.2 * Math.pow(k - 1, 2);
+  function spSay(t, big) {
+    const b = document.querySelector(".a-bubble"); if (!b) return;
+    b.textContent = t; b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); b.classList.toggle("big", !!big);
+  }
+  function spStopTalk() { clearInterval(spinTalk); spinTalk = null; }
+  async function startSelect() {
+    clearTimeout(spinTimer); spStopTalk();
+    const tok = ++spinToken;
     if (isOver()) { G.phase = "end"; G.current = null; render(); commit(); return; }
     const pool = eligible();
     const target = pool[Math.floor(Math.random() * pool.length)];
     const n = settings.members.length, tIdx = settings.members.indexOf(target);
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let steps = ((tIdx - G.hit) % n + n) % n + (reduce ? 0 : n * 2);
-    if (!steps) steps = n;
-    let i = 0;
+    let steps = ((tIdx - G.hit) % n + n) % n;
+    if (!reduce) while (steps < 18) steps += n;   // 人少時也至少轉一段
     G.phase = "spin"; G.current = null; G.picked = null; G.tid = null; G.prize = null; G.strokes = []; carPos = 0;
+    spPos = G.hit; spSpread = 0; spProg = 0;
     render(); commit();
-    const tick = () => {
-      G.hit = (G.hit + 1) % n; i++;
-      renderStrip(); Sfx.tick(i / steps);
-      if (i < steps) spinTimer = setTimeout(tick, reduce ? 15 : 55 + Math.pow(i / steps, 3) * 420);
-      else spinTimer = setTimeout(() => { G.current = target; G.phase = "chosen"; render(); commit(); Sfx.chosen(); }, 500);
-    };
-    spinTimer = setTimeout(tick, 400);
+    const from = G.hit, end = G.hit + steps;
+    if (!reduce && steps) {
+      const lines = ["咚咚咚咚…", "會是誰呢～", "快停了快停了！"]; let li = 0;
+      spinTalk = setInterval(() => spSay(lines[li++ % lines.length]), 1100);
+      await spWait(300);
+      const mode = Math.random(); let ok;
+      if (mode < .34) ok = await spAnim(tok, from, end, 3900, spEaseOut);
+      else {
+        const stopAt = mode < .67 ? end - 1 + .12 : end + .12;
+        ok = await spAnim(tok, from, stopAt, 3600, spEaseOut);
+        if (ok) { spStopTalk(); spSay("咦？還沒停…"); await spWait(700); ok = tok === spinToken; }
+        if (ok && mode >= .67) ok = await spAnim(tok, spPos, end + .3, 260, k => k);
+        if (ok) ok = await spAnim(tok, spPos, end, mode < .67 ? 620 : 420, spBack);
+      }
+      spStopTalk();
+      if (!ok || tok !== spinToken) return;
+    }
+    G.hit = tIdx; spPos = tIdx; spSpread = 0;
+    G.current = target; G.phase = "chosen"; justChosen = true;
+    render(); commit(); Sfx.chosen();
+    spAnim(tok, 0, 1, 450, spEaseOut, v => { spSpread = v; });
   }
   function goChoose() { if (G.phase !== "chosen") return; G.phase = "choose"; render(); commit(); }
   function pick(i) {
@@ -333,22 +372,28 @@
 
   // 名字越長字越小，一律單行
   const nameSize = m => { const L = String(m).length; return `calc(${L <= 4 ? 9 : L <= 6 ? 7.4 : L <= 8 ? 6 : 5} * var(--u))`; };
-  // 頭像輪轉：中間那位有金環，兩側只顯示頭像（名字只在下面大字出現一次）
-  function stripHTML() {
-    const n = settings.members.length, half = Math.min(2, Math.floor((n - 1) / 2));
-    let h = "";
-    for (let o = -half; o <= half; o++) {
-      const idx = ((G.hit + o) % n + n) % n, m = settings.members[idx], t = esc(Sh.avatarText(m));
-      h += o === 0
-        ? `<div class="a-center"><svg viewBox="0 0 170 170" aria-hidden="true"><use href="#ring"/></svg><i class="a-ear l"></i><i class="a-ear r"></i><div class="a-av">${t}</div><div class="a-wool"><i></i><i></i><i></i></div></div>`
-        : `<div class="a-av ${Math.abs(o) === 1 ? "near" : "far"} ${G.done.includes(m) ? "done" : ""}">${t}</div>`;
-    }
-    return h;
-  }
-  function renderStrip() {
-    const s = $("strip"); if (!s) return;
-    s.innerHTML = stripHTML();
-    const b = $("bigname"); if (b) { b.textContent = settings.members[G.hit]; b.style.fontSize = nameSize(settings.members[G.hit]); }
+  const spWinHTML = () => `<div class="sp-win"><div class="sp-glow"></div>
+      <div class="sp-ring back"><i class="a-ear l"></i><i class="a-ear r"></i></div><div class="sp-track" id="spTrack"></div>
+      <div class="sp-ring"><svg viewBox="0 0 170 170" aria-hidden="true"><use href="#ring"/></svg><div class="a-wool"><i></i><i></i><i></i></div></div></div>`;
+  // 依 spPos 畫出中間前後各 SP_SPAN 個頭像；名字跟著中間那位換
+  function spDraw() {
+    const track = $("spTrack"); if (!track) return;
+    const ms = settings.members, n = ms.length; if (!n) return;
+    if (track.children.length !== SP_SPAN * 2 + 1) track.innerHTML = `<div class="sp-it"></div>`.repeat(SP_SPAN * 2 + 1);
+    const scr = $("screen"), U = Math.min(scr.clientWidth / 100, scr.clientHeight / 100 * 16 / 9), c = Math.round(spPos);
+    [...track.children].forEach((el, j) => {
+      const idx = c - SP_SPAN + j, d = idx - spPos, ad = Math.abs(d), m = ms[(idx % n + n) % n];
+      const t = Sh.avatarText(m); if (el.textContent !== t) el.textContent = t;
+      el.classList.toggle("done", G.done.includes(m)); el.classList.toggle("c", ad < .5);
+      if (ad > 3.6) { el.style.opacity = 0; return; }
+      const sc = ad < 1 ? 1.57 - .57 * ad : Math.max(.74, 1 - .26 * (ad - 1));
+      const push = ad < .5 ? 0 : Math.sign(d) * spSpread * 3.2;
+      el.style.transform = `translateX(${(d * SP_SLOT + push) * U}px) scale(${ad < .5 ? sc : sc * (1 - .14 * spSpread)})`;
+      el.style.opacity = ad > 1.6 ? Math.max(0, 1 - (ad - 1.6) * .45) * .8 : 1;
+      el.style.zIndex = 10 - Math.round(ad);
+    });
+    const who = ms[(c % n + n) % n], b = $("bigname");
+    if (b && b.dataset.w !== who) { b.dataset.w = who; b.textContent = who; b.style.fontSize = nameSize(who); if (G.phase === "spin") Sfx.tick(Math.min(1, spProg += .05)); }
   }
   const crNowHTML = tid => `<span class="cr-no">${tid + 1}</span>${esc(Sc.themeOf(tid).name)}`;
   // 選卡轉盤：跟著手機滑；電視也能用滑鼠拖、鍵盤左右
@@ -393,9 +438,8 @@
     }
     let main = "", modal = "";
     if (p === "spin" || p === "chosen") {
-      main = `<span class="a-eyebrow">${p === "chosen" ? "輪到你刮囉" : "下一位幸運兒"}</span>
-        <div class="a-strip" id="strip">${stripHTML()}</div>
-        <p class="a-name" id="bigname" style="font-size:${nameSize(p === "chosen" ? G.current : settings.members[G.hit])}">${p === "chosen" ? who : esc(settings.members[G.hit])}</p>
+      main = `<span class="a-eyebrow">${p === "chosen" ? "輪到你刮囉" : "下一位幸運兒"}</span>${spWinHTML()}
+        <p class="a-name sp-name" id="bigname"></p>
         <p class="a-hint">${p === "chosen" ? `請把手機交給 <b>${who}</b>，按「開始選卡」` : "抽選中…"}</p>`;
     } else if (p === "choose" || p === "picked" || p === "blessing") {
       main = `<span class="a-eyebrow">${p === "choose" ? `${who}・請在手機上選一張刮刮卡` : `${who}・選了 ${esc(cardNo())}`}</span>
@@ -454,10 +498,15 @@
     const blossom = (pos, d) => `<svg class="a-blos" style="${pos};animation-delay:${d}s" viewBox="0 0 40 40" aria-hidden="true">${Sc.motif("peony")}</svg>`;
     const deco = p === "end" ? "" : cloud("left:3%;top:8%", 0) + cloud("right:4%;top:14%", -3) + cloud("left:6%;bottom:10%", -1.5) + cloud("right:7%;bottom:8%", -4)
       + blossom("left:14%;top:40%", 0) + blossom("right:13%;top:46%", -2);
-    const lines = { spin: "誰會是下一位呢？", chosen: "換你囉～加油！", choose: "挑一張順眼的！", end: "新年快樂～" };
-    const buddies = `${Sh.sheep("a-sheep l")}${Sh.sheep("a-sheep r")}${lines[p] ? `<div class="a-bubble">${lines[p]}</div>` : ""}
+    const fx = p === "chosen" && justChosen; justChosen = false;
+    const lines = { spin: "誰會是下一位呢？", chosen: fx ? "就是你！" : "換你囉～加油！", choose: "挑一張順眼的！", end: "新年快樂～" };
+    const mic = p === "spin" || p === "chosen" ? `<svg class="sp-mic" viewBox="0 0 20 44" aria-hidden="true"><rect x="6" y="16" width="8" height="26" rx="3" fill="#333"/><circle cx="10" cy="10" r="9" fill="#C9C9C9" stroke="#888" stroke-width="1.5"/><path d="M3 8h14M3 12h14M5 4h10" stroke="#999" stroke-width="1"/></svg>` : "";
+    const buddies = `${Sh.sheep("a-sheep l")}${Sh.sheep("a-sheep r")}${mic}${lines[p] ? `<div class="a-bubble ${fx ? "pop big" : ""}">${lines[p]}</div>` : ""}
       <svg class="a-fc l" viewBox="0 0 40 100" aria-hidden="true"><use href="#firecracker"/></svg><svg class="a-fc r" viewBox="0 0 40 100" aria-hidden="true"><use href="#firecracker"/></svg>`;
-    stage.innerHTML = `${frame()}<section class="m-stage a-stage">${deco}${main}</section>${bar}${buddies}${modal}`;
+    const stCls = p === "spin" ? "spinning" : p === "chosen" ? `chosen ${fx ? "fx" : ""}` : "";
+    stage.innerHTML = `${frame()}<section class="m-stage a-stage ${stCls}">${deco}${main}${fx ? `<div class="stage-burst">${confetti(50)}</div>` : ""}</section>${bar}${buddies}${modal}`;
+    $("screen").classList.toggle("spinning", p === "spin");
+    if (p === "spin" || p === "chosen") { if (p === "chosen" && !fx) { spPos = G.hit; spSpread = 1; } spDraw(); }
     const track = $("aTrack");
     if (track && wins && track.scrollWidth > track.clientWidth + 2) {
       const roll = track.firstElementChild;
@@ -525,6 +574,7 @@
   function boot() {
     if (G.phase === "picked") G.phase = "blessing";
     render(); renderConn(); commit();
+    addEventListener("resize", () => spDraw());
     if (G.phase === "spin") startSelect();
     else if (G.phase !== "intro") want = "bgm";
     else if (G.open) want = "intro";

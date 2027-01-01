@@ -103,11 +103,11 @@
     }
     if (p === "intro") {
       if (!st.open) {
-        h = `<div class="p-card">${Sh.sheep("p-sheep")}<p class="big">已連線！</p><p>電視準備好了，<br>按下開始打開捲軸。</p><button class="pbtn gold" data-c="open">開始</button></div>`;
+        h = `<div class="p-card">${Sh.sheep("p-sheep")}<p class="big">已連線！</p><p>電視準備好了，<br>按下開始打開捲軸。</p>${viewersLine()}<button class="pbtn gold" data-c="open">開始</button></div>`;
       } else {
         const pg = Sh.INTRO_PAGES[st.step] || {}, last = st.step === st.steps - 1;
         h = `<div class="p-card"><p class="note">開場介紹 ${st.step + 1} / ${st.steps}</p><p class="big">${esc(pg.title)}</p>
-          ${last ? `<p>大家都連上了嗎？<br>手機已連線的人數在電視上</p>` : `<p>請看電視畫面</p>`}
+          ${last ? `<p>大家都連上了嗎？<br>手機已連線的人數在電視上</p>` : `<p>請看電視畫面</p>`}${viewersLine()}
           <div class="p-row"><button class="pbtn ghost" data-c="introPrev" ${st.step === 0 ? "disabled" : ""}>上一頁</button>
           ${last ? `<button class="pbtn" data-c="start">活動開始</button>` : `<button class="pbtn gold" data-c="introNext">下一頁</button>`}</div></div>`;
       }
@@ -163,6 +163,12 @@
     }
   }
 
+  // 主控手機開場時看得到遠端親戚準備好了沒
+  function viewersLine() {
+    const n = st.viewers | 0, r = st.viewersReady | 0;
+    if (!n) return "";
+    return `<div class="p-lock p-viewers ${r >= n ? "ok" : ""}">遠端觀看 ${n} 人${r >= n ? "，都準備好了！" : `，${r} 人準備好`}</div>`;
+  }
   // ---------- 我是誰 ----------
   function renderMe() {
     const bar = $("me");

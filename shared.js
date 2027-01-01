@@ -169,7 +169,10 @@
         cmdRef.on("child_added", snap => { const c = snap.val(); snap.ref.remove(); onCmd && onCmd(c); }, fail);
       });
       base.child("phones").on("value", s => onPhones && onPhones(s.val() ? Object.keys(s.val()).length : 0), fail);
-      base.child("viewers").on("value", s => onViewers && onViewers(s.val() ? Object.keys(s.val()).length : 0), fail);
+      base.child("viewers").on("value", s => {
+        const v = Object.values(s.val() || {});
+        onViewers && onViewers(v.length, v.filter(x => x && x.ready).length);
+      }, fail);
       let last = "", lastM = "";
       return {
         publish(state) {
@@ -193,11 +196,13 @@
     }
     if (role === "viewer") {
       const me = base.child("viewers/" + phoneId() + Math.random().toString(36).slice(2, 5));
-      db.ref(".info/connected").on("value", s => { if (s.val()) { me.onDisconnect().remove(); me.set(Date.now()).catch(fail); } });
+      let ready = false;
+      const put = () => me.set({ t: Date.now(), ready }).catch(fail);
+      db.ref(".info/connected").on("value", s => { if (s.val()) { me.onDisconnect().remove(); put(); } });
       base.child("mirror").on("value", s => s.val() && onMirror && onMirror(s.val()), fail);
       base.child("car").on("value", s => typeof s.val() === "number" && onCar && onCar(s.val()), fail);
       base.child("strokes").on("child_added", s => { const v = s.val(); try { v && onStroke && onStroke(v.r, JSON.parse(v.s)); } catch (e) {} }, fail);
-      return { publish() {}, send() {} };
+      return { publish() {}, send() {}, ready() { ready = true; put(); } };
     }
     // phone
     const id = phoneId();
@@ -225,14 +230,15 @@
       const seen = new Map(), views = new Map();
       const count = () => {
         const now = Date.now();
-        for (const m of [seen, views]) for (const [k, t] of m) if (now - t > 9000) m.delete(k);
-        onPhones && onPhones(seen.size); onViewers && onViewers(views.size);
+        for (const [k, t] of seen) if (now - t > 9000) seen.delete(k);
+        for (const [k, v] of views) if (now - v.t > 9000) views.delete(k);
+        onPhones && onPhones(seen.size); onViewers && onViewers(views.size, [...views.values()].filter(v => v.ready).length);
       };
       setInterval(count, 3000);
       bc.onmessage = ({ data }) => {
         if (data.t === "hello") { seen.set(data.id, Date.now()); count(); if (last) bc.postMessage({ t: "state", state: last }); }
         if (data.t === "vhello") {
-          const isNew = !views.has(data.id); views.set(data.id, Date.now()); count();
+          const isNew = !views.has(data.id); views.set(data.id, { t: Date.now(), ready: !!data.ready }); count();
           if (isNew && lastM) { bc.postMessage({ t: "mirror", m: lastM }); if (lastCar != null) bc.postMessage({ t: "car", p: lastCar }); strokes.forEach(x => bc.postMessage(x)); }
         }
         if (data.t === "cmd") onCmd && onCmd(data.cmd);
@@ -248,14 +254,15 @@
     }
     if (role === "viewer") {
       const id = "v" + Math.random().toString(36).slice(2, 8);
+      let ready = false;
       bc.onmessage = ({ data }) => {
         if (data.t === "mirror") onMirror && onMirror(data.m);
         if (data.t === "car") onCar && onCar(data.p);
         if (data.t === "stroke") onStroke && onStroke(data.r, data.s);
       };
-      const hello = () => bc.postMessage({ t: "vhello", id });
+      const hello = () => bc.postMessage({ t: "vhello", id, ready });
       hello(); setInterval(hello, 3000);
-      return { publish() {}, send() {} };
+      return { publish() {}, send() {}, ready() { ready = true; hello(); } };
     }
     const id = phoneId() + "-" + Math.random().toString(36).slice(2, 5);
     bc.onmessage = ({ data }) => { if (data.t === "state") onState && onState(data.state); };

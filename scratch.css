@@ -246,3 +246,57 @@
 .p-me { padding: 0 12px; }
 .p-me-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-me button { flex: none; white-space: nowrap; }
+.qr-viewers { color: #2f7d4a; font-weight: 900; }
+.p-viewers.ok { background: #DDF1E2; color: #2f7d4a; font-weight: 700; }
+
+/* ---------- 平板：手機頁放大（iPad 直向／橫向、iPad mini） ---------- */
+@media (min-width: 700px) and (min-height: 640px) {
+  .p-top { padding: 18px 8px 8px; font-size: 17px; }
+  .p-top b { font-size: 26px; }
+  .p-me { font-size: 18px; }
+  .p-me button, .p-host { font-size: 16px; padding: 5px 16px; }
+  .p-main { padding-block: 64px 20px; }
+  .p-foot { font-size: 19px; padding-bottom: 22px; }
+  .p-foot b { font-size: 21px; }
+  .p-card { max-width: 600px; padding: 38px 34px; gap: 18px; border-radius: 24px; }
+  .p-card p { font-size: 24px; }
+  .p-card .big { font-size: 42px; }
+  .p-card .note { font-size: 19px; }
+  .p-card .bless-txt { font-size: 38px; }
+  .p-card .sheep.p-sheep { width: 170px; height: 158px; }
+  .p-card svg.icon, .p-wait svg.icon { width: 130px; height: 120px; }
+  .p-tag { font-size: 20px; }
+  .pbtn { font-size: 26px; padding: 22px; }
+  .pbtn.ghost { font-size: 21px; padding: 16px; }
+  .p-row { gap: 14px; }
+  .p-who-grid { gap: 12px; }
+  .p-who { font-size: 23px; padding: 18px 6px; border-radius: 16px; }
+  .p-who small { font-size: 14px; }
+  .p-who.on::after { width: 28px; height: 28px; font-size: 16px; }
+  .p-av { width: 124px; height: 124px; font-size: 36px; }
+  .p-lock, .p-prog span { font-size: 18px; }
+  .p-prog .bar { height: 14px; }
+  .p-card .p-win { font-size: 76px; }
+  .p-wait { font-size: 24px; gap: 18px; }
+  .p-wait svg { width: 150px; height: 150px; }
+  .p-wait small { font-size: 18px; }
+  .p-results { font-size: 19px; }
+  .p-choose { max-width: 760px; gap: 10px; }
+  .p-hint { font-size: 32px; }
+  .p-sub { font-size: 18px; }
+  .p-cr { height: 390px; }
+  .p-cr .cr-card { width: 265px; }
+  .p-cr .bag-no { font-size: 24px; }
+  .p-choose .cr-now { font-size: 36px; }
+  .p-picked .pick-card { width: 310px; }
+  .p-picked .pick-name span { font-size: 24px; }
+  .p-picked .pick-name b { font-size: 58px; }
+  .p-card.sc-p { padding: 30px 26px; gap: 16px; }
+}
+/* 橫向平板高度比較矮：刮刮卡那張縮一點，整張卡不會超出畫面 */
+@media (min-width: 700px) and (min-height: 640px) and (orientation: landscape) {
+  .p-main { padding-block: 40px 12px; }
+  .p-card.sc-p { max-width: 560px; }
+  .p-cr { height: 340px; }
+  .p-cr .cr-card { width: 230px; }
+}

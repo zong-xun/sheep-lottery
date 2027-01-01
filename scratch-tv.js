@@ -70,24 +70,25 @@
       big: G.phase === "reveal" && isBig(), prize: G.prize,
       last: G.phase === "reveal" && isOver(), log: G.phase === "scratch" ? G.log.slice(0, -1) : G.log,
       prizes: defs.map(p => ({ name: p.name, qty: p.qty, left: leftOf(p.name) })),
+      viewers, viewersReady,
       total: Sh.prizeTotal(defs)
     };
   }
 
   // 給觀看端的完整畫面狀態。卡片順序（哪張是什麼獎）打亂成排序後的清單，只留各獎剩幾張
   function mirrorState() {
-    return { members: settings.members, prizesText: settings.prizesText, phones, G: { ...G, bags: G.bags.slice().sort(), strokes: [] } };
+    return { members: settings.members, prizesText: settings.prizesText, phones, viewers, viewersReady, G: { ...G, bags: G.bags.slice().sort(), strokes: [] } };
   }
 
   // ---------- 同步 ----------
-  let phones = 0, viewers = 0, connected = false;
-  let gotMirror = false, viewBusy = false, pendingM = null, vStrokes = { sid: null, list: [] };
+  let phones = 0, viewers = 0, viewersReady = 0, connected = false;
+  let gotMirror = false, viewBusy = false, pendingM = null, vStrokes = { sid: null, list: [] }, started = !VIEW;
   const noSync = { publish() {}, send() {}, mirror() {}, car() {}, stroke() {}, clearStrokes() {} };
   const sync = VIEW && !room ? noSync : Sh.createSync({
     room, role: VIEW ? "viewer" : "tv",
     onCmd: remoteCmd,
     onPhones: n => { phones = n; renderConn(); const q = $("qrPhones"); if (q) q.outerHTML = phonesHTML(); if (!VIEW && G) sync.mirror(mirrorState()); },
-    onViewers: n => { viewers = n; renderConn(); },
+    onViewers: (n, r) => { viewers = n; viewersReady = r | 0; renderConn(); refreshViewers(); if (!VIEW && G) { sync.publish(publicState()); sync.mirror(mirrorState()); } },
     onMirror: m => applyMirror(m),
     onCar: p => { carPos = p; if (car && G.phase === "choose") car.follow(p); },
     onStroke: (r, polys) => viewStroke(r, polys),
@@ -103,7 +104,7 @@
   function renderConn() {
     $("connDot").classList.toggle("on", connected);
     if (VIEW) { $("connText").textContent = "觀看模式・" + (!connected ? "未連線" : gotMirror ? "同步中" : "等待主電視"); return; }
-    $("connText").textContent = (connected ? (Sh.isLocal() ? "本機測試" : "已連線") : "未連線") + " · 手機 " + phones + " 支" + (viewers ? ` · 觀看 ${viewers} 人` : "");
+    $("connText").textContent = (connected ? (Sh.isLocal() ? "本機測試" : "已連線") : "未連線") + " · 手機 " + phones + " 支" + (viewers ? ` · 觀看 ${viewers} 人（${viewersReady} 準備好）` : "");
   }
   let bannerTimer;
   function showBanner(msg, ms) {
@@ -374,6 +375,9 @@
     const q = qrcode(0, "M"); q.addData(url); q.make();
     return `<img src="${q.createDataURL(8, 2)}" alt="手機掃碼網址" style="image-rendering:pixelated">`;
   }
+  // 遠端觀看的人數：親戚在觀看頁按了「我準備好了」才算準備好
+  const viewersHTML = () => `<span id="qrViewers" class="qr-viewers" ${viewers ? "" : "hidden"}>遠端觀看 ${viewers} 人${viewers ? (viewersReady >= viewers ? "，都準備好了！" : `，${viewersReady} 人準備好`) : ""}</span>`;
+  const refreshViewers = () => { const q = $("qrViewers"); if (q) q.outerHTML = viewersHTML(); };
   const phonesHTML = () => `<span id="qrPhones" class="${phones ? "phones-ok" : "phones-no"}">${phones ? `手機已連線 ${phones} 支，可以開始了！` : "等待手機連線…"}</span>`;
 
   function prizeCards() {
@@ -400,7 +404,7 @@
       sub = "用手機相機掃描，打開刮刮樂遙控器";
       body = `<div class="qr-row"><div class="qr-box">${qrImg(url)}</div><div class="qr-info">
         <span>1. 每個人用自己的手機相機掃 QR Code</span><span>2. 選好「我是誰」，可以多選（幫小朋友一起勾）</span><span>3. 輪到你時手機會震動，就能選卡、刮卡</span>
-        ${phonesHTML()}<span class="url">${esc(url)}</span></div></div>`;
+        ${phonesHTML()}${viewersHTML()}<span class="url">${esc(url)}</span></div></div>`;
     }
     const last = G.step === Sh.INTRO_PAGES.length - 1;
     return `${corners()}<h2 class="scroll-title">${esc(pg.title)}</h2><p class="scroll-sub">${sub}</p><div class="scroll-body">${body}</div>
@@ -645,14 +649,14 @@
     if (first) { $("banner").hidden = true; renderConn(); }
     const prev = G, g = m.G || {};
     settings = { ...settings, members: arr(m.members), prizesText: m.prizesText || "" };
-    phones = m.phones | 0;
+    phones = m.phones | 0; viewers = m.viewers | 0; viewersReady = m.viewersReady | 0;
     // Firebase 會把 null 和空陣列拿掉，這裡補回來
     G = { phase: "intro", open: false, step: 0, tid: null, current: null, hit: 0, picked: null, blessing: "", prize: null, ...g };
     ["bags", "tids", "done", "log"].forEach(k => { G[k] = arr(g[k]); });
     G.strokes = vStrokes.sid != null && vStrokes.sid === G.sid ? vStrokes.list : [];
     const p = G.phase, pp = prev.phase;
     const w = p === "intro" ? (G.open ? "intro" : null) : "bgm";
-    if (w !== want) music(w);
+    if (w !== want) { if (started) music(w); else want = w; }
     if (first) {
       if (p === "spin") { spPos = G.spin ? G.spin.from : G.hit; spSpread = 0; }
       render(); return;
@@ -693,12 +697,21 @@
       const now = Date.now(); if (now - lastScratchSfx > 90) { lastScratchSfx = now; Sfx.scratch(); }
     }
   }
-  // 觀看端直接顯示畫面；瀏覽器擋音樂時會出現「點一下畫面就會播放」的提示
+  // 觀看端：先問「準備好了嗎」。按下去＝瀏覽器允許出聲音，同時回報主電視這位親戚準備好了
   function viewBoot() {
     render(); renderConn();
     addEventListener("resize", () => spDraw());
     if (!room) { showBanner("網址少了房號，請跟主持人要完整的觀看連結"); return; }
     showBanner(`正在連到房號 ${room} 的主電視…`);
+    const gate = document.createElement("div");
+    gate.className = "m-modal view-gate"; gate.style.zIndex = 40;
+    gate.innerHTML = `<div class="m-card"><div class="m-card-head">歡迎收看吳家除夕開運夜</div>
+      <div class="m-card-in"><p class="m-bless" style="font-size:calc(2.6 * var(--u))">準備好了嗎？</p>
+      <span class="m-label">按下去就會通知家裡，畫面和音樂會跟著電視同步</span></div>
+      <button class="m-btn" type="button" id="viewGo">我準備好了</button></div>`;
+    $("screen").appendChild(gate);
+    $("viewGo").onclick = () => { gate.remove(); started = true; Sfx.ac(); music(want); sync.ready && sync.ready(); };
+    $("viewGo").focus();
   }
 
   // ---------- 啟動 ----------

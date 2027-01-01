@@ -19,7 +19,7 @@
 
   const RULES = [
     ["隨機選人", "電視隨機選出下一位抽獎的家人"],
-    ["手機選卡", "把手機交給他，按「開始選卡」挑一張刮刮卡"],
+    ["手機選卡", "輪到的人手機會震動，用自己的手機挑一張刮刮卡"],
     ["新年祝福", "先大聲唸出新年祝福，按確定才能刮"],
     ["刮開獎品", "用手指刮開銀漆，電視同步一起刮開"]
   ];
@@ -30,6 +30,9 @@
   };
   let room = VIEW ? Sh.roomFromUrl() : Sh.roomFromUrl() || store.get("scratch-room", "") || String(Math.floor(1000 + Math.random() * 9000));
   if (!VIEW) store.set("scratch-room", room);
+  // 主控手機的密碼：只放在設定裡的主控 QR Code，一般 QR Code 和觀看頁都不會有
+  const hostKey = VIEW ? "" : store.get("scratch-host-key", "") || Math.random().toString(36).slice(2, 10);
+  if (!VIEW) store.set("scratch-host-key", hostKey);
   $("roomChip").textContent = (VIEW ? "觀看 · 房號 " : "房號 ") + (room || "----");
 
   const prizesDef = () => Sh.parsePrizes(settings.prizesText);
@@ -42,6 +45,8 @@
   }
   let G = VIEW ? null : store.get(GAME_KEY, null);
   if (!G || !Array.isArray(G.bags) || !G.phase) G = newGame();
+  // 還在開場（卷軸）時重新整理，一律回到封面；遊戲開始後才需要接著上次
+  if (!VIEW && G.phase === "intro") { G.open = false; G.step = 0; }
   if (!Array.isArray(G.strokes)) G.strokes = [];
   if (!Array.isArray(G.tids) || G.tids.length !== G.bags.length) G.tids = G.bags.map((_, i) => i);
   const cardNo = () => `${G.tid + 1} 號「${Sc.themeOf(G.tid).name}」`;
@@ -71,7 +76,7 @@
 
   // 給觀看端的完整畫面狀態。卡片順序（哪張是什麼獎）打亂成排序後的清單，只留各獎剩幾張
   function mirrorState() {
-    return { members: settings.members, prizesText: settings.prizesText, G: { ...G, bags: G.bags.slice().sort(), strokes: [] } };
+    return { members: settings.members, prizesText: settings.prizesText, phones, G: { ...G, bags: G.bags.slice().sort(), strokes: [] } };
   }
 
   // ---------- 同步 ----------
@@ -80,8 +85,8 @@
   const noSync = { publish() {}, send() {}, mirror() {}, car() {}, stroke() {}, clearStrokes() {} };
   const sync = VIEW && !room ? noSync : Sh.createSync({
     room, role: VIEW ? "viewer" : "tv",
-    onCmd: handleCmd,
-    onPhones: n => { phones = n; renderConn(); const q = $("qrPhones"); if (q) q.outerHTML = phonesHTML(); },
+    onCmd: remoteCmd,
+    onPhones: n => { phones = n; renderConn(); const q = $("qrPhones"); if (q) q.outerHTML = phonesHTML(); if (!VIEW && G) sync.mirror(mirrorState()); },
     onViewers: n => { viewers = n; renderConn(); },
     onMirror: m => applyMirror(m),
     onCar: p => { carPos = p; if (car && G.phase === "choose") car.follow(p); },
@@ -107,6 +112,15 @@
   }
 
   // ---------- 指令 ----------
+  // 手機送來的指令先檢查權限：主控手機什麼都能按；開場只有主控能按；
+  // 選卡、祝福、刮卡只有「我是誰」裡有目前這一位的手機能按；換下一位＝主控或剛中獎的人
+  const TURN_CMDS = ["go", "pick", "carousel", "confirm", "scratch", "reveal", "nextRound"];
+  function allowed(c) {
+    if (c.key && c.key === hostKey) return true;
+    const me = Array.isArray(c.me) ? c.me : [];
+    return TURN_CMDS.includes(c.type) && !!G.current && me.includes(G.current);
+  }
+  function remoteCmd(c) { if (c && c.type && allowed(c)) handleCmd(c); }
   function handleCmd(c) {
     if (VIEW || !c || !c.type || resumeEl) return;
     switch (c.type) {
@@ -344,13 +358,14 @@
   const corners = () => ["tl", "tr", "bl", "br"].map(c => `<svg class="corner ${c}" viewBox="0 0 36 36" aria-hidden="true"><use href="#corner"/></svg>`).join("");
   const flap = () => `<svg class="flap" viewBox="0 0 360 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H360V6Q180 34 0 6Z"/></svg>`;
 
-  function phoneUrl() {
+  function phoneUrl(host) {
     const cfg = window.SHEEP_CONFIG;
     let base = cfg.scratchPhoneUrl || "";
     if (!base && cfg.phoneUrl) base = cfg.phoneUrl.replace(/phone\.html(?=$|[?#])/, "scratch-phone.html");
     if (!base) base = new URL("scratch-phone.html", location.href).href;
     const u = new URL(base, location.href);
     u.searchParams.set("room", room);
+    if (host) u.searchParams.set("key", hostKey);
     if (Sh.isLocal()) u.searchParams.set("local", "1");
     return u.href;
   }
@@ -378,20 +393,17 @@
       sub = `共 <span class="gold">${G.bags.length}</span> 張刮刮卡，刮走一張少一張！`;
       body = prizeCards();
     } else if (pg.key === "rules") {
-      sub = "全家共用一支手機，輪到誰就交給誰";
+      sub = "每個人用自己的手機，輪到誰誰就能按";
       body = `<div class="rule-row">${RULES.map((r, i) => `<div class="rule-card"><span class="n">${i + 1}</span><b>${r[0]}</b><span>${r[1]}</span></div>`).join("")}</div>`;
-    } else if (VIEW) {
-      sub = "主電視正在等家人用手機連線";
-      body = `<div class="qr-row"><div class="qr-info"><span>你正在觀看模式，畫面會跟著主電視同步</span><span>抽獎、刮卡、中獎都會即時出現在這裡</span></div></div>`;
     } else {
       const url = phoneUrl();
       sub = "用手機相機掃描，打開刮刮樂遙控器";
       body = `<div class="qr-row"><div class="qr-box">${qrImg(url)}</div><div class="qr-info">
-        <span>1. 手機相機對準 QR Code，點開連結</span><span>2. 手機出現「已連線」就完成</span><span>3. 按「活動開始」，手機交給第一位抽獎的家人</span>
+        <span>1. 每個人用自己的手機相機掃 QR Code</span><span>2. 選好「我是誰」，可以多選（幫小朋友一起勾）</span><span>3. 輪到你時手機會震動，就能選卡、刮卡</span>
         ${phonesHTML()}<span class="url">${esc(url)}</span></div></div>`;
     }
     const last = G.step === Sh.INTRO_PAGES.length - 1;
-    return `${corners()}<h2 class="scroll-title">${esc(VIEW && pg.key === "qr" ? "等待活動開始" : pg.title)}</h2><p class="scroll-sub">${sub}</p><div class="scroll-body">${body}</div>
+    return `${corners()}<h2 class="scroll-title">${esc(pg.title)}</h2><p class="scroll-sub">${sub}</p><div class="scroll-body">${body}</div>
       <div class="scroll-foot"><div class="scroll-actions">
         <button class="g-btn ghost" data-act="introPrev" type="button" ${G.step === 0 ? "disabled" : ""}>上一頁</button>
         ${last ? `<button class="g-btn" data-act="start" type="button">活動開始</button>` : `<button class="g-btn" data-act="introNext" type="button">下一頁</button>`}
@@ -477,7 +489,7 @@
     if (p === "spin" || p === "chosen") {
       main = `<span class="a-eyebrow">${p === "chosen" ? "輪到你刮囉" : "下一位幸運兒"}</span>${spWinHTML()}
         <p class="a-name sp-name" id="bigname"></p>
-        <p class="a-hint">${p === "chosen" ? `請把手機交給 <b>${who}</b>，按「開始選卡」` : "抽選中…"}</p>`;
+        <p class="a-hint">${p === "chosen" ? `請 <b>${who}</b> 在手機上按「開始選卡」` : "抽選中…"}</p>`;
     } else if (p === "choose" || p === "picked" || p === "blessing") {
       main = `<span class="a-eyebrow">${p === "choose" ? `${who}・請在手機上選一張刮刮卡` : `${who}・選了 ${esc(cardNo())}`}</span>
         <div class="tv-cr" id="tvCar"></div><p class="cr-now" id="crNow"></p>
@@ -587,6 +599,8 @@
     $("setBlessings").value = settings.blessings.join("\n");
     armReset(false);
     $("viewUrl").value = viewUrl(); $("viewCopy").textContent = "複製";
+    $("viewQr").innerHTML = qrImg(viewUrl());
+    $("hostQr").innerHTML = qrImg(phoneUrl(true)); $("hostUrl").value = phoneUrl(true);
     $("settings").hidden = false; $("setMembers").focus();
   }
   function closeSettings() { $("settings").hidden = true; }
@@ -631,6 +645,7 @@
     if (first) { $("banner").hidden = true; renderConn(); }
     const prev = G, g = m.G || {};
     settings = { ...settings, members: arr(m.members), prizesText: m.prizesText || "" };
+    phones = m.phones | 0;
     // Firebase 會把 null 和空陣列拿掉，這裡補回來
     G = { phase: "intro", open: false, step: 0, tid: null, current: null, hit: 0, picked: null, blessing: "", prize: null, ...g };
     ["bags", "tids", "done", "log"].forEach(k => { G[k] = arr(g[k]); });
@@ -735,5 +750,5 @@
   const syncPlaying = () => scr.classList.toggle("playing", G.phase !== "intro");
   const _render = render; render = function () { _render(); syncPlaying(); };
   syncPlaying();
-  window.__scratchTV = { get G() { return G; }, primary, handleCmd };
+  window.__scratchTV = { get G() { return G; }, primary, handleCmd, remoteCmd };
 })();

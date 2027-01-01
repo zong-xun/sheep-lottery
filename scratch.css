@@ -212,3 +212,37 @@
 .view-share label { display: block; font-size: 14px; color: #7a4a22; margin-bottom: 6px; line-height: 1.5; }
 .view-share label b { font-size: 17px; color: var(--lacquer-deep); display: block; }
 .view-share input { flex: 1; min-width: 240px; font: 15px var(--f-body); border: 1px solid #d9b77a; border-radius: 8px; padding: 8px 10px; background: #fffaf0; color: #4a1d0c; }
+.view-body { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.view-qr { width: 132px; height: 132px; flex: none; background: #fff; border: 1px solid #d9b77a; border-radius: 8px; padding: 6px; display: grid; place-items: center; }
+.view-qr img { width: 100%; height: 100%; }
+.view-qr .qr-missing { font-size: 12px; color: #8a5a2a; margin: 0; text-align: center; }
+.view-side { flex: 1; min-width: 260px; display: grid; gap: 8px; }
+.host-share { border: 2px solid #c8102e; border-radius: 12px; padding: 12px; background: #fff1ec; }
+.host-share .warn { color: #c8102e; font-weight: 700; }
+
+/* ---------- 手機：我是誰、等待畫面、主控 ---------- */
+.p-me { position: relative; z-index: 2; display: flex; gap: 8px; align-items: center; justify-content: center; font-size: 14px; color: var(--cream); margin-top: 2px; }
+.p-me b { color: var(--gold-hi); }
+.p-me button { font: 700 13px var(--f-body); border: 1px solid var(--gold); background: rgba(80, 0, 10, .35); color: var(--gold-hi); border-radius: 999px; padding: 3px 12px; cursor: pointer; }
+.p-host { font: 900 13px var(--f-body); background: var(--gold-grad); color: var(--red-deep); border-radius: 999px; padding: 3px 12px; letter-spacing: .2em; }
+.p-pick { gap: 12px; }
+.p-who-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+.p-who { width: 100%; min-width: 0; font: 900 17px var(--f-body); border-radius: 12px; padding: 12px 4px; border: 2px solid #E3C890; background: #fff; color: var(--red-ink); position: relative; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-who.on { background: var(--gold-grad); border-color: #B8862E; box-shadow: 0 3px 0 #8C6420; overflow: visible; }
+.p-who.on::after { content: "✓"; position: absolute; top: -8px; right: -6px; width: 22px; height: 22px; border-radius: 50%; background: #C8102E; color: #fff; font-size: 13px; display: grid; place-items: center; }
+.p-who.done { opacity: .5; }
+.p-who small { display: block; font-size: 11px; font-weight: 500; }
+.p-av { width: 86px; height: 86px; border-radius: 50%; background: #C8102E; color: var(--gold-hi); display: grid; place-items: center; font: 900 26px var(--f-body); box-shadow: 0 0 0 4px #F2D27E; }
+.p-lock { font-size: 14px; color: var(--brown); background: #F6E7C8; border-radius: 10px; padding: 8px 10px; width: 100%; box-sizing: border-box; }
+.p-prog { width: 100%; display: grid; gap: 6px; }
+.p-prog .bar { height: 10px; border-radius: 99px; background: #F0DDBA; overflow: hidden; }
+.p-prog .bar i { display: block; height: 100%; background: var(--gold-grad); }
+.p-prog span { font-size: 14px; color: var(--brown); font-weight: 500; }
+.p-card .p-win { font: 900 52px var(--f-display); color: #C8102E; line-height: 1.1; }
+.p-wait small { font-size: 14px; font-weight: 500; color: var(--cream); }
+.p-pulse { animation: pPulse 1.2s ease-in-out infinite; }
+@keyframes pPulse { 50% { transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .p-pulse { animation: none; } }
+.p-me { padding: 0 12px; }
+.p-me-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-me button { flex: none; white-space: nowrap; }

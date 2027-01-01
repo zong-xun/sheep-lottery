@@ -36,7 +36,13 @@
         <div><label for="setBlessings"><b>新年祝福</b>一行一句，選到刮刮卡時隨機出現。</label><textarea id="setBlessings"></textarea></div>
       </div>
       <div class="view-share"><label for="viewUrl"><b>親戚觀看連結</b>傳給不在現場的家人，打開就能同步看電視畫面（只能看，不能操作）。</label>
-        <div class="row"><input id="viewUrl" readonly><button class="hbtn ghost" id="viewCopy" type="button">複製</button></div></div>
+        <div class="view-body"><div class="view-qr" id="viewQr"></div>
+          <div class="view-side"><div class="row"><input id="viewUrl" readonly><button class="hbtn ghost" id="viewCopy" type="button">複製</button></div>
+          <p class="note">親戚用手機相機掃左邊的 QR Code 就能看；不在旁邊的話，按「複製」把連結用 LINE 傳過去。</p></div></div></div>
+      <div class="view-share host-share"><label for="hostUrl"><b>主控手機</b>主持人用手機掃這個，任何時候都能操作：開場、幫沒有手機的人按、卡住時救場。</label>
+        <div class="view-body"><div class="view-qr" id="hostQr"></div>
+          <div class="view-side"><div class="row"><input id="hostUrl" readonly></div>
+          <p class="note warn">只給主持人掃，不要拍給別人或傳到群組。</p></div></div></div>
       <div class="row">
         <button class="hbtn" id="setApply" type="button">儲存並從頭開始</button>
         <button class="hbtn warn" id="setReset" type="button">不改設定，從頭開始</button>

@@ -81,7 +81,7 @@
 
   // ---------- 同步 ----------
   let phones = 0, viewers = 0, connected = false;
-  let gotMirror = false, viewBusy = false, pendingM = null, vStrokes = { sid: null, list: [] }, started = !VIEW;
+  let gotMirror = false, viewBusy = false, pendingM = null, vStrokes = { sid: null, list: [] };
   const noSync = { publish() {}, send() {}, mirror() {}, car() {}, stroke() {}, clearStrokes() {} };
   const sync = VIEW && !room ? noSync : Sh.createSync({
     room, role: VIEW ? "viewer" : "tv",
@@ -652,7 +652,7 @@
     G.strokes = vStrokes.sid != null && vStrokes.sid === G.sid ? vStrokes.list : [];
     const p = G.phase, pp = prev.phase;
     const w = p === "intro" ? (G.open ? "intro" : null) : "bgm";
-    if (w !== want) { if (started) music(w); else want = w; }
+    if (w !== want) music(w);
     if (first) {
       if (p === "spin") { spPos = G.spin ? G.spin.from : G.hit; spSpread = 0; }
       render(); return;
@@ -693,21 +693,12 @@
       const now = Date.now(); if (now - lastScratchSfx > 90) { lastScratchSfx = now; Sfx.scratch(); }
     }
   }
-  // 瀏覽器要先點一下才能出聲音，所以觀看端先蓋一層「開始觀看」
+  // 觀看端直接顯示畫面；瀏覽器擋音樂時會出現「點一下畫面就會播放」的提示
   function viewBoot() {
     render(); renderConn();
     addEventListener("resize", () => spDraw());
     if (!room) { showBanner("網址少了房號，請跟主持人要完整的觀看連結"); return; }
     showBanner(`正在連到房號 ${room} 的主電視…`);
-    const gate = document.createElement("div");
-    gate.className = "m-modal view-gate"; gate.style.zIndex = 40;
-    gate.innerHTML = `<div class="m-card"><div class="m-card-head">吳家除夕開運夜・觀看模式</div>
-      <div class="m-card-in"><p class="m-bless" style="font-size:calc(2.4 * var(--u))">畫面會跟著家裡的電視同步</p>
-      <span class="m-label">點下面的按鈕開始，會有音樂和音效</span></div>
-      <button class="m-btn" type="button" id="viewGo">開始觀看</button></div>`;
-    $("screen").appendChild(gate);
-    $("viewGo").onclick = () => { gate.remove(); started = true; Sfx.ac(); music(want); };
-    $("viewGo").focus();
   }
 
   // ---------- 啟動 ----------

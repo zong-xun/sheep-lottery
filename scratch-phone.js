@@ -18,7 +18,7 @@
   let picking = null;          // 正在選身份時，暫存勾選的名字
   let buzzedFor = "";          // 這一輪已經震動提醒過
   const saveMe = () => { try { localStorage.setItem(ME_KEY, JSON.stringify(me)); } catch (e) {} };
-  let st = null, online = false, busy = false, lastJ = "";
+  let st = null, online = false, busy = false, lastJ = "", offT = null, everOnline = false;
   let pad = null, padKey = "";
   let car = null, carKey = "", sendT = null, lastSend = 0;
   // 轉盤位置：最多每 0.08 秒送一次給電視，停下來時再補送最後位置
@@ -39,12 +39,20 @@
     // 內容一樣就不重畫（本機測試模式每 3 秒會重送一次）
     onState: s => { const j = JSON.stringify(s); if (j === lastJ && !busy) return; lastJ = j; st = s; busy = false; render(); },
     onStatus: s => {
+      clearTimeout(offT);
       if (s.startsWith("error:")) { $("err").textContent = s.slice(6); $("err").hidden = false; online = false; }
-      else { online = s === "online"; if (online) $("err").hidden = true; }
+      else {
+        online = s === "online";
+        if (online) { $("err").hidden = true; everOnline = true; }
+        // 斷線超過 1.5 秒才跳提示（剛打開網頁還在連線時不要閃一下）
+        else offT = setTimeout(() => { $("err").textContent = everOnline ? "連線中斷，重新連線中…（請確認網路，抽獎頁面保持開著）" : "連不上網路，請確認手機有連到 Wi-Fi 或行動網路"; $("err").hidden = false; }, 1500);
+      }
       $("dot").classList.toggle("on", online && !!st);
       $("conn").textContent = online ? (st ? "已連線 · 房號 " + room : "等待電視…") : "連線中斷";
     }
   });
+  // 抽獎頁開著時不自動鎖螢幕；從背景切回來馬上重新連線
+  Sh.keepAwake(() => sync.reconnect && sync.reconnect());
 
   // 每個指令都帶上「我是誰」和主控密碼，電視用來判斷能不能按
   const cmd = (type, extra) => ({ type, ...extra, me, ...(isHost ? { key: hostKey } : {}) });

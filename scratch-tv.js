@@ -81,7 +81,7 @@
   }
 
   // ---------- 同步 ----------
-  let phones = 0, viewers = 0, viewersReady = 0, connected = false;
+  let phones = 0, viewers = 0, viewersReady = 0, connected = false, offT = null, offShown = false, everOnline = false;
   let gotMirror = false, viewBusy = false, pendingM = null, vStrokes = { sid: null, list: [] }, started = !VIEW;
   const noSync = { publish() {}, send() {}, mirror() {}, car() {}, stroke() {}, clearStrokes() {} };
   const sync = VIEW && !room ? noSync : Sh.createSync({
@@ -93,11 +93,18 @@
     onCar: p => { carPos = p; if (car && G.phase === "choose") car.follow(p); },
     onStroke: (r, polys) => viewStroke(r, polys),
     onStatus: s => {
+      clearTimeout(offT);
       if (s.startsWith("error:")) { showBanner(s.slice(6)); connected = false; }
-      else { connected = s === "online"; }
+      else {
+        connected = s === "online";
+        if (connected) { if (offShown) { offShown = false; $("banner").hidden = true; } everOnline = true; }
+        else offT = setTimeout(() => { offShown = true; showBanner(everOnline ? "連線中斷，重新連線中…（請確認網路）" : "連不上網路，請確認有連到 Wi-Fi"); }, 1500);
+      }
       renderConn();
     }
   });
+  // 畫面開著時不讓電腦／平板自動睡著；從背景切回來馬上重新連線
+  Sh.keepAwake(() => sync.reconnect && sync.reconnect());
   function commit() { if (VIEW) return; store.set(GAME_KEY, G); sync.publish(publicState()); sync.mirror(mirrorState()); }
   let saveT = null;
   const saveSoon = () => { if (!VIEW && !saveT) saveT = setTimeout(() => { saveT = null; store.set(GAME_KEY, G); }, 600); };

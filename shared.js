@@ -146,6 +146,19 @@
     ["揭曉獎品", "抽走一個少一個，確定後換下一位"]
   ];
 
+  // ---------- 保持螢幕開啟、切回前景時通知 ----------
+  // 手機鎖螢幕或切到背景時，瀏覽器會暫停連線；開著抽獎頁時請系統不要自動鎖螢幕，切回來時呼叫 onBack（重新連線）。
+  S.keepAwake = function (onBack) {
+    let lock = null;
+    const req = async () => {
+      if (lock || document.visibilityState !== "visible" || !navigator.wakeLock) return;
+      try { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => { lock = null; }); } catch (e) {}
+    };
+    req();
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { req(); onBack && onBack(); } });
+    ["pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, req, { passive: true }));
+  };
+
   // ---------- 同步層 ----------
   // TV 是唯一的主控：它保存完整遊戲狀態並發佈「公開狀態」；手機只送指令。
   // 預設走 Firebase；網址加 ?local=1 改用同一台電腦的分頁互通（BroadcastChannel），方便不連網測試。
@@ -162,6 +175,8 @@
     const base = db.ref(`${cfg.dbRoot}/rooms/${room}`);
     const fail = e => status("error:" + (/permission/i.test(e && e.message) ? "Firebase 拒絕存取，請開放 sheep2027 的讀寫規則（見 README）" : (e && e.message) || "連線失敗"));
     db.ref(".info/connected").on("value", s => status(s.val() ? "online" : "offline"));
+    // 切回前景時強制重新連線，不等系統慢慢恢復
+    const reconnect = () => { try { db.goOffline(); db.goOnline(); } catch (e) {} };
 
     if (role === "tv") {
       const cmdRef = base.child("cmd");
@@ -191,6 +206,7 @@
         car(p) { base.child("car").set(p).catch(fail); },
         stroke(sid, polys) { base.child("strokes").push({ r: sid, s: JSON.stringify(polys) }).catch(fail); },
         clearStrokes() { base.child("strokes").remove().catch(fail); },
+        reconnect,
         send() {}
       };
     }
@@ -202,7 +218,7 @@
       base.child("mirror").on("value", s => s.val() && onMirror && onMirror(s.val()), fail);
       base.child("car").on("value", s => typeof s.val() === "number" && onCar && onCar(s.val()), fail);
       base.child("strokes").on("child_added", s => { const v = s.val(); try { v && onStroke && onStroke(v.r, JSON.parse(v.s)); } catch (e) {} }, fail);
-      return { publish() {}, send() {}, ready() { ready = true; put(); } };
+      return { publish() {}, send() {}, reconnect, ready() { ready = true; put(); } };
     }
     // phone
     const id = phoneId();
@@ -211,6 +227,7 @@
     base.child("state").on("value", s => onState && onState(s.val()), fail);
     return {
       publish() {},
+      reconnect,
       send(cmd) { base.child("cmd").push({ ...cmd, from: id, ts: firebase.database.ServerValue.TIMESTAMP }).catch(fail); }
     };
   };
@@ -262,13 +279,13 @@
       };
       const hello = () => bc.postMessage({ t: "vhello", id, ready });
       hello(); setInterval(hello, 3000);
-      return { publish() {}, send() {}, ready() { ready = true; hello(); } };
+      return { publish() {}, send() {}, reconnect: hello, ready() { ready = true; hello(); } };
     }
     const id = phoneId() + "-" + Math.random().toString(36).slice(2, 5);
     bc.onmessage = ({ data }) => { if (data.t === "state") onState && onState(data.state); };
     const hello = () => bc.postMessage({ t: "hello", id });
     hello(); setInterval(hello, 3000);
-    return { publish() {}, send(cmd) { bc.postMessage({ t: "cmd", cmd: { ...cmd, from: id } }); } };
+    return { publish() {}, reconnect: hello, send(cmd) { bc.postMessage({ t: "cmd", cmd: { ...cmd, from: id } }); } };
   }
 
   window.Sheep = S;

@@ -1,5 +1,5 @@
 /* 吳家除夕開運夜（刮刮樂版）：手機端。每個人用自己的手機，先選「我是誰」（可多選），輪到自己才能按。
-   網址帶 key＝主控手機，任何時候都能操作。刮的時候每 0.1 秒把刮痕送給電視，電視決定何時揭曉。 */
+   網址帶 key＝主控手機，任何時候都能操作。刮的時候每 0.05 秒把刮痕送給電視，電視決定何時揭曉。 */
 (function () {
   const Sh = window.Sheep, Sc = window.ScratchCard;
   const $ = id => document.getElementById(id);
@@ -65,6 +65,8 @@
     setTimeout(() => { if (busy) { busy = false; render(); } }, 3000);
   }
 
+  // 目前這張卡的名稱（加碼卡沒有號碼）
+  const cardLabel = () => st.bz ? "★ 加碼卡" : Sc.themeLabel(st.tid);
   const wait = (msg, icon = true) => `<div class="p-wait">${icon ? Sc.ticket() : ""}<span>${msg}</span><span class="ldots"><i></i><i></i><i></i></span></div>`;
 
   function render() {
@@ -119,10 +121,14 @@
           <div class="p-row"><button class="pbtn ghost" data-c="introPrev" ${st.step === 0 ? "disabled" : ""}>上一頁</button>
           ${last ? `<button class="pbtn" data-c="start">活動開始</button>` : `<button class="pbtn gold" data-c="introNext">下一頁</button>`}</div></div>`;
       }
+    } else if (p === "bonusIntro") {
+      h = `<div class="p-card big"><span class="p-tag">還有加碼</span><p class="big">全部抽完了，<br>但是還有加碼！</p><p class="p-win" style="font-size:34px">${esc(st.bonusLabel || "")}</p><p class="note">全家每個人都有機會，請看電視</p></div>`;
     } else if (p === "spin") {
       h = wait("正在抽下一位，請看電視");
     } else if (p === "chosen") {
-      h = `<div class="p-card big">${Sh.sheep("p-sheep")}<p class="big">輪到你了！<br>【${who}】</p><p class="note">${isHost ? `主控手機可以幫 ${who} 按` : "請看電視，按下開始選卡"}</p><button class="pbtn gold p-pulse" data-c="go">開始選卡</button></div>`;
+      h = st.bz
+        ? `<div class="p-card big">${Sh.sheep("p-sheep")}<p class="big">加碼是你的！<br>【${who}】</p><p class="note">${isHost ? `主控手機可以幫 ${who} 按` : "按下去就直接刮加碼卡"}</p><button class="pbtn gold p-pulse" data-c="go">開始刮加碼卡</button></div>`
+        : `<div class="p-card big">${Sh.sheep("p-sheep")}<p class="big">輪到你了！<br>【${who}】</p><p class="note">${isHost ? `主控手機可以幫 ${who} 按` : "請看電視，按下開始選卡"}</p><button class="pbtn gold p-pulse" data-c="go">開始選卡</button></div>`;
     } else if (p === "choose") {
       h = `<div class="p-choose"><p class="p-hint">${who}，選一張刮刮卡！</p><p class="p-sub">左右滑動挑一張 · 用力一甩會轉好幾圈</p>
         <div class="p-cr" id="car"></div>
@@ -135,18 +141,18 @@
     } else if (p === "blessing") {
       h = `<div class="p-card"><span class="p-tag">${esc(Sc.themeLabel(st.tid))}</span><p class="note">請 ${who} 大聲唸出新年祝福</p><p class="bless-txt">${Sh.blessHTML(st.blessing)}</p><p class="note">唸完按確定，就可以開始刮</p><button class="pbtn" data-c="confirm">唸完了，開始刮</button></div>`;
     } else if (p === "scratch") {
-      h = `<div class="p-card sc-p"><span class="p-tag">${esc(Sc.themeLabel(st.tid))}</span>
+      h = `<div class="p-card sc-p"><span class="p-tag">${esc(cardLabel())}</span>
         <p class="note">用手指刮開銀色區域<br>刮開一半，電視就會揭曉</p>
-        ${Sc.cardHTML({ tid: st.tid, who: st.current, prize: st.prize, coat: true, coatId: "coat" })}
+        ${Sc.cardHTML({ tid: st.tid, who: st.current, prize: st.prize, coat: true, coatId: "coat", bonus: st.bz })}
         <button class="pbtn ghost" data-c="reveal">刮不動？直接打開</button></div>`;
     } else if (p === "reveal") {
-      h = `<div class="p-card sc-p ${st.big ? "big" : ""}"><span class="p-tag">${st.big ? "頭獎" : "恭喜中獎"}</span><p>恭喜 ${who} 獲得</p>
-        ${Sc.cardHTML({ tid: st.tid, who: st.current, prize: st.prize, coat: false })}
+      h = `<div class="p-card sc-p ${st.big ? "big" : ""}"><span class="p-tag">${st.bz ? "加碼大獎" : st.big ? "頭獎" : "恭喜中獎"}</span><p>恭喜 ${who} 獲得</p>
+        ${Sc.cardHTML({ tid: st.tid, who: st.current, prize: st.prize, coat: false, bonus: st.bz })}
         <button class="pbtn gold" data-c="nextRound">${st.last ? "確定，看最終結果" : "確定，換下一位"}</button></div>`;
     } else if (p === "end") {
       const log = st.log || [];
-      h = `<div class="p-card"><p class="big">活動圓滿結束</p><p class="note">${log.length} 人刮中獎品，羊年行運 事事如意！</p>
-        <div class="p-results">${log.map(r => `<div><span>${esc(r.who)}</span><b>${esc(r.prize)}</b></div>`).join("")}</div></div>`;
+      h = `<div class="p-card"><p class="big">活動圓滿結束</p><p class="note">${log.filter(r => !r.bonus).length} 人刮中獎品${log.some(r => r.bonus) ? "，還有加碼大獎" : ""}，羊年行運 事事如意！</p>
+        <div class="p-results">${log.map(r => `<div class="${r.bonus ? "bz" : ""}"><span>${r.bonus ? "★ 加碼・" : ""}${esc(r.who)}</span><b>${esc(r.prize)}</b></div>`).join("")}</div></div>`;
     }
     main.innerHTML = h;
     if (p === "choose") {
@@ -204,11 +210,11 @@
       return `<div class="p-card">${Sh.sheep("p-sheep")}<p class="big">已連線！</p><p>${st.open ? "開場介紹中，請看電視" : "等主持人按開始"}</p><p class="note">輪到你時手機會震動提醒</p></div>`;
     }
     if (p === "choose") return wait(`${who} 正在選卡`) ;
-    if (p === "picked" || p === "blessing") return wait(`${who} 選了 ${esc(Sc.themeLabel(st.tid))}<br>正在唸新年祝福`);
-    if (p === "scratch") return wait(`${who} 正在刮 ${esc(Sc.themeLabel(st.tid))}<br><small>請看電視</small>`);
+    if (p === "picked" || p === "blessing") return wait(`${who} 選了 ${esc(cardLabel())}<br>正在唸新年祝福`);
+    if (p === "scratch") return wait(`${who} 正在刮 ${esc(cardLabel())}<br><small>請看電視</small>`);
     if (p === "reveal") {
       const [num, rest] = Sh.splitPrize(st.prize || "");
-      return `<div class="p-card big"><span class="p-tag">${st.big ? "頭獎" : "恭喜中獎"}</span><p>恭喜 ${who} 刮到</p><p class="p-win">${esc(num || rest)}</p>${num ? `<p class="note">${esc(rest)}</p>` : ""}<div class="p-lock">等主持人或 ${who} 按「換下一位」</div></div>`;
+      return `<div class="p-card big"><span class="p-tag">${st.bz ? "加碼大獎" : st.big ? "頭獎" : "恭喜中獎"}</span><p>恭喜 ${who} 刮到</p><p class="p-win">${esc(num || rest)}</p>${num ? `<p class="note">${esc(rest)}</p>` : ""}<div class="p-lock">等主持人或 ${who} 按「換下一位」</div></div>`;
     }
     return `<div class="p-card"><p class="note">現在輪到</p><div class="p-av">${esc(Sh.avatarText(st.current || ""))}</div><p class="big">${who}</p>
       <div class="p-lock">還沒輪到你，輪到時手機會<b>震動提醒</b></div>${prog}</div>`;

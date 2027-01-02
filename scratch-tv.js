@@ -36,6 +36,12 @@
   $("roomChip").textContent = (VIEW ? "觀看 · 房號 " : "房號 ") + (room || "----");
 
   const prizesDef = () => Sh.parsePrizes(settings.prizesText);
+  // 加碼獎：金額、名稱分開設定，兩格都空白＝沒有加碼
+  const bonusAmt = () => String(settings.bonusAmt || "").replace(/\D/g, "");
+  const bonusName = () => String(settings.bonusName || "").trim();
+  const hasBonus = () => !!(bonusAmt() || bonusName());
+  const bonusPrize = () => bonusAmt() ? `${bonusAmt()} ${bonusName() || "加碼紅包"}` : bonusName();   // 卡片上：數字大字、名稱小字
+  const bonusLabel = () => bonusAmt() ? `${bonusName() || "加碼紅包"} ${bonusAmt()}` : bonusName();   // 過場、名單上
 
   function newGame() {
     const cards = [];
@@ -49,7 +55,7 @@
   if (!VIEW && G.phase === "intro") { G.open = false; G.step = 0; }
   if (!Array.isArray(G.strokes)) G.strokes = [];
   if (!Array.isArray(G.tids) || G.tids.length !== G.bags.length) G.tids = G.bags.map((_, i) => i);
-  const cardNo = () => `${G.tid + 1} 號「${Sc.themeOf(G.tid).name}」`;
+  const cardNo = () => G.bz ? "加碼卡" : `${G.tid + 1} 號「${Sc.themeOf(G.tid).name}」`;
 
   const eligible = () => settings.members.filter(m => !G.done.includes(m));
   const isOver = () => !G.bags.length || !eligible().length;
@@ -59,7 +65,8 @@
     const val = p => { const m = p.name.match(/\d[\d,]*/); return m ? parseInt(m[0].replace(/,/g, ""), 10) : -1; };
     return defs.slice().sort((a, b) => val(b) - val(a))[0].name;
   }
-  const isBig = () => !!G.prize && G.prize === topPrize() && prizesDef().length > 1;
+  const isBig = () => G.bz || (!!G.prize && G.prize === topPrize() && prizesDef().length > 1);
+  const bonusPending = () => hasBonus() && !G.bzDone && !G.bz;
 
   function publicState() {
     const defs = prizesDef();
@@ -68,6 +75,7 @@
       members: settings.members, done: G.done, current: G.current,
       bagsCount: G.bags.length, tids: G.tids, tid: G.tid, picked: G.picked, blessing: G.blessing,
       big: G.phase === "reveal" && isBig(), prize: G.prize,
+      bz: !!G.bz, bonusLabel: G.bz || G.phase === "bonusIntro" ? bonusLabel() : "",
       last: G.phase === "reveal" && isOver(), log: G.phase === "scratch" ? G.log.slice(0, -1) : G.log,
       prizes: defs.map(p => ({ name: p.name, qty: p.qty, left: leftOf(p.name) })),
       viewers, viewersReady,
@@ -77,7 +85,7 @@
 
   // 給觀看端的完整畫面狀態。卡片順序（哪張是什麼獎）打亂成排序後的清單，只留各獎剩幾張
   function mirrorState() {
-    return { members: settings.members, prizesText: settings.prizesText, phones, viewers, viewersReady, G: { ...G, bags: G.bags.slice().sort(), strokes: [] } };
+    return { members: settings.members, prizesText: settings.prizesText, bonusAmt: bonusAmt(), bonusName: bonusName(), phones, viewers, viewersReady, G: { ...G, bags: G.bags.slice().sort(), strokes: [] } };
   }
 
   // ---------- 同步 ----------
@@ -184,8 +192,8 @@
   async function startSelect() {
     clearTimeout(spinTimer); spStopTalk();
     const tok = ++spinToken;
-    if (isOver()) { G.phase = "end"; G.current = null; render(); commit(); return; }
-    const pool = eligible();
+    if (!G.bz && isOver()) { G.phase = "end"; G.current = null; render(); commit(); return; }
+    const pool = G.bz ? settings.members.slice() : eligible();   // 加碼：全家都有機會
     const target = pool[Math.floor(Math.random() * pool.length)];
     const n = settings.members.length, tIdx = settings.members.indexOf(target);
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -222,7 +230,28 @@
     }
     return tok === spinToken;
   }
-  function goChoose() { if (G.phase !== "chosen") return; G.phase = "choose"; render(); commit(); }
+  function goChoose() {
+    if (G.phase !== "chosen") return;
+    if (G.bz) return startBonusScratch();
+    G.phase = "choose"; render(); commit();
+  }
+  // ---------- 加碼 ----------
+  // 全部抽完 → 「還有加碼！」過場（幾秒後自動開始）→ 金色輪盤抽全家 → 得主直接刮金色加碼卡（不選卡、不唸祝福）→ 揭曉 → 結束
+  let bonusTimer = null;
+  function startBonusIntro() {
+    G.phase = "bonusIntro"; G.current = null; G.prize = null; G.tid = null;
+    render(); commit(); Sfx.win(true);
+    clearTimeout(bonusTimer);
+    bonusTimer = setTimeout(beginBonusSpin, matchMedia("(prefers-reduced-motion: reduce)").matches ? 1500 : 4500);
+  }
+  function beginBonusSpin() { clearTimeout(bonusTimer); if (G.phase !== "bonusIntro") return; G.bz = true; startSelect(); }
+  function startBonusScratch() {
+    G.prize = bonusPrize(); G.tid = null; G.picked = null;
+    G.log.push({ who: G.current, prize: bonusLabel(), bonus: true });
+    G.strokes = []; G.sid = Date.now(); sync.clearStrokes();
+    G.phase = "scratch"; render(); commit();
+    Sfx.ready();
+  }
   function pick(i) {
     if (G.phase !== "choose" || !(i >= 0 && i < G.bags.length)) return;
     const list = settings.blessings.length ? settings.blessings : Sh.DEFAULT_BLESSINGS;
@@ -252,7 +281,7 @@
     if (!polys.length || G.strokes.length > 5000) return;
     G.strokes.push(...polys);
     sync.stroke(G.sid, polys);
-    if (!fromTV && pad) pad.add(polys); // 電視自己刮的，Pad 已經畫過了
+    if (!fromTV && pad) pad.addSmooth(polys); // 手機傳來的依序畫出；電視自己刮的，Pad 已經畫過了
     const now = Date.now();
     if (now - lastScratchSfx > 90) { lastScratchSfx = now; Sfx.scratch(); }
     saveSoon();
@@ -275,7 +304,12 @@
       G.phase = "reveal"; render(); commit(); Sfx.win(isBig()); duck(false);
     }, 800);
   }
-  function nextRound() { if (G.phase !== "reveal") return; startSelect(); }
+  function nextRound() {
+    if (G.phase !== "reveal") return;
+    if (G.bz) { G.bz = false; G.bzDone = true; G.phase = "end"; G.current = null; render(); commit(); return; }
+    if (isOver() && bonusPending()) return startBonusIntro();
+    startSelect();
+  }
 
   function primary() {
     if (VIEW) return;
@@ -286,6 +320,7 @@
     else if (p === "blessing") confirmBlessing();
     else if (p === "scratch") finishScratch();
     else if (p === "reveal") nextRound();
+    else if (p === "bonusIntro") beginBonusSpin();
   }
 
   // ---------- 音樂 ----------
@@ -361,7 +396,7 @@
   function frame(withTitle = true) {
     return `<div class="couplet l"><span>${esc(Sh.COUPLETS[0])}</span></div><div class="couplet r"><span>${esc(Sh.COUPLETS[1])}</span></div>` +
       (withTitle ? `<svg class="a-lan l" viewBox="0 0 60 110" aria-hidden="true"><use href="#lanternC"/></svg><svg class="a-lan r" viewBox="0 0 60 110" aria-hidden="true"><use href="#lanternC"/></svg>
-      <div class="plaque"><span>吳家除夕開運夜</span></div>` : "");
+      <div class="plaque"><span>吳家除夕開運夜${G.bz ? "・加碼" : ""}</span></div>` : "");
   }
   const corners = () => ["tl", "tr", "bl", "br"].map(c => `<svg class="corner ${c}" viewBox="0 0 36 36" aria-hidden="true"><use href="#corner"/></svg>`).join("");
   const flap = () => `<svg class="flap" viewBox="0 0 360 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H360V6Q180 34 0 6Z"/></svg>`;
@@ -435,7 +470,7 @@
     [...track.children].forEach((el, j) => {
       const idx = c - SP_SPAN + j, d = idx - spPos, ad = Math.abs(d), m = ms[(idx % n + n) % n];
       const t = Sh.avatarText(m); if (el.textContent !== t) el.textContent = t;
-      el.classList.toggle("done", G.done.includes(m)); el.classList.toggle("c", ad < .5);
+      el.classList.toggle("done", !G.bz && G.done.includes(m)); el.classList.toggle("c", ad < .5);
       if (ad > 3.6) { el.style.opacity = 0; return; }
       const sc = ad < 1 ? 1.57 - .57 * ad : Math.max(.74, 1 - .26 * (ad - 1));
       const push = ad < .5 ? 0 : Math.sign(d) * spSpread * 3.2;
@@ -498,9 +533,9 @@
     }
     let main = "", modal = "";
     if (p === "spin" || p === "chosen") {
-      main = `<span class="a-eyebrow">${p === "chosen" ? "輪到你刮囉" : "下一位幸運兒"}</span>${spWinHTML()}
+      main = `<span class="a-eyebrow">${G.bz ? (p === "chosen" ? "加碼得主" : "加碼抽選中") : p === "chosen" ? "輪到你刮囉" : "下一位幸運兒"}</span>${spWinHTML()}
         <p class="a-name sp-name" id="bigname"></p>
-        <p class="a-hint">${p === "chosen" ? `請 <b>${who}</b> 在手機上按「開始選卡」` : "抽選中…"}</p>`;
+        <p class="a-hint">${p === "chosen" ? (G.bz ? `請 <b>${who}</b> 在手機上按「開始刮加碼卡」` : `請 <b>${who}</b> 在手機上按「開始選卡」`) : G.bz ? "全家都有機會…" : "抽選中…"}</p>`;
     } else if (p === "choose" || p === "picked" || p === "blessing") {
       main = `<span class="a-eyebrow">${p === "choose" ? `${who}・請在手機上選一張刮刮卡` : `${who}・選了 ${esc(cardNo())}`}</span>
         <div class="tv-cr" id="tvCar"></div><p class="cr-now" id="crNow"></p>
@@ -523,7 +558,7 @@
     } else if (p === "scratch") {
       modal = `<div class="m-modal sc-modal"><div class="sc-big">
         <span class="sc-eyebrow">${who} 正在刮 ${esc(cardNo())}</span>
-        ${Sc.cardHTML({ tid: G.tid, who: G.current, prize: G.prize, coat: true, coatId: "tvCoat" })}
+        ${Sc.cardHTML({ tid: G.tid, who: G.current, prize: G.prize, coat: true, coatId: "tvCoat", bonus: G.bz })}
         <div class="sc-meter" aria-hidden="true"><i id="scPct"></i></div>
         <p class="sc-tip">刮開一半就自動揭曉 · 電視上也可以用滑鼠刮 · 按 Enter 直接打開</p>
       </div></div>`;
@@ -532,10 +567,16 @@
       modal = `<div class="m-modal flash ${big ? "big" : ""}"><div class="rays"></div>${confetti(big ? 140 : 60)}
         <svg class="fc l" viewBox="0 0 60 420" aria-hidden="true"><use href="#firecracker"/></svg><svg class="fc r" viewBox="0 0 60 420" aria-hidden="true"><use href="#firecracker"/></svg>
         <div class="sc-big sc-reveal">
-          <span class="sc-tag">${big ? "頭獎" : "恭喜中獎"}</span><span class="sc-congrats">恭喜 ${who}</span>
-          ${Sc.cardHTML({ tid: G.tid, who: G.current, prize: G.prize, coat: false })}
-          <button class="g-btn" data-act="nextRound" type="button">${over ? "確定，看最終結果" : "確定，換下一位"}</button>
+          <span class="sc-tag">${G.bz ? "加碼大獎" : big ? "頭獎" : "恭喜中獎"}</span><span class="sc-congrats">恭喜 ${who}</span>
+          ${Sc.cardHTML({ tid: G.tid, who: G.current, prize: G.prize, coat: false, bonus: G.bz })}
+          <button class="g-btn" data-act="nextRound" type="button">${G.bz || over ? "確定，看最終結果" : "確定，換下一位"}</button>
         </div>
+        ${Sh.sheep("rv l")}${Sh.sheep("rv r")}</div>`;
+    } else if (p === "bonusIntro") {
+      modal = `<div class="m-modal bz-modal"><div class="rays"></div>${confetti(120)}
+        <svg class="fc l" viewBox="0 0 60 420" aria-hidden="true"><use href="#firecracker"/></svg><svg class="fc r" viewBox="0 0 60 420" aria-hidden="true"><use href="#firecracker"/></svg>
+        <div class="bz-box"><span class="bz-small">全部抽完了，但是⋯</span><div class="bz-title">還有加碼！</div>
+          <div class="bz-prize">${esc(bonusLabel())}</div><span class="bz-note">全家每個人都有機會，包括已經中獎的</span></div>
         ${Sh.sheep("rv l")}${Sh.sheep("rv r")}</div>`;
     }
     const defs = prizesDef();
@@ -545,11 +586,12 @@
     const shownLeft = name => leftOf(name) + (hiding && name === G.prize ? 1 : 0);
     // 底部資訊條：剩幾人幾張｜還有哪些獎（抽完的不顯示）｜最新中獎（放不下就自動輪播）
     const short = name => { const [num, rest] = Sh.splitPrize(name); return num || rest; };
-    const chips = defs.map(d => [d, shownLeft(d.name)]).filter(([, q]) => q > 0)
+    const inBonus = G.bz || p === "bonusIntro";
+    const chips = inBonus ? `<span class="a-chip bz">${esc(bonusLabel())}<i>×${p === "reveal" || (p === "end") ? 0 : 1}</i></span>` : defs.map(d => [d, shownLeft(d.name)]).filter(([, q]) => q > 0)
       .map(([d, q]) => `<span class="a-chip">${esc(short(d.name))}<i>×${q}</i></span>`).join("");
-    const wins = shownLog.slice().reverse().map(r => `<span class="a-win">${esc(Sh.avatarText(r.who))}<b>${esc(short(r.prize))}</b></span>`).join("");
+    const wins = shownLog.slice().reverse().map(r => `<span class="a-win ${r.bonus ? "bz" : ""}">${esc(Sh.avatarText(r.who))}<b>${r.bonus ? "★" : ""}${esc(short(r.prize))}</b></span>`).join("");
     const bar = `<div class="a-bar">
-      <div class="a-count">剩 <b>${eligible().length}</b> 人 ・ <b>${G.bags.length + (hiding ? 1 : 0)}</b> 張</div><i class="a-sep"></i>
+      <div class="a-count">${inBonus ? `加碼 <b>${settings.members.length}</b> 人搶 <b>1</b> 份` : `剩 <b>${eligible().length}</b> 人 ・ <b>${G.bags.length + (hiding ? 1 : 0)}</b> 張`}</div><i class="a-sep"></i>
       <div class="a-chips">${chips || `<span class="a-chip">獎品全部抽完</span>`}</div><i class="a-sep"></i>
       <div class="a-ticker"><span class="a-lab">最新中獎</span><div class="a-track" id="aTrack"><div class="a-roll">${wins || `<span class="a-empty">還沒有人中獎</span>`}</div></div></div>
     </div>`;
@@ -559,13 +601,14 @@
     const deco = p === "end" ? "" : cloud("left:3%;top:8%", 0) + cloud("right:4%;top:14%", -3) + cloud("left:6%;bottom:10%", -1.5) + cloud("right:7%;bottom:8%", -4)
       + blossom("left:14%;top:40%", 0) + blossom("right:13%;top:46%", -2);
     const fx = p === "chosen" && justChosen; justChosen = false;
-    const lines = { spin: "誰會是下一位呢？", chosen: fx ? "就是你！" : "換你囉～加油！", choose: "挑一張順眼的！", end: "新年快樂～" };
+    const lines = G.bz ? { spin: "加碼會是誰呢？", chosen: fx ? "加碼是你的！" : "加碼加油～" } : { spin: "誰會是下一位呢？", chosen: fx ? "就是你！" : "換你囉～加油！", choose: "挑一張順眼的！", end: "新年快樂～" };
     const mic = p === "spin" || p === "chosen" ? `<svg class="sp-mic" viewBox="0 0 20 44" aria-hidden="true"><rect x="6" y="16" width="8" height="26" rx="3" fill="#333"/><circle cx="10" cy="10" r="9" fill="#C9C9C9" stroke="#888" stroke-width="1.5"/><path d="M3 8h14M3 12h14M5 4h10" stroke="#999" stroke-width="1"/></svg>` : "";
     const buddies = `${Sh.sheep("a-sheep l")}${Sh.sheep("a-sheep r")}${mic}${lines[p] ? `<div class="a-bubble ${fx ? "pop big" : ""}">${lines[p]}</div>` : ""}
       <svg class="a-fc l" viewBox="0 0 40 100" aria-hidden="true"><use href="#firecracker"/></svg><svg class="a-fc r" viewBox="0 0 40 100" aria-hidden="true"><use href="#firecracker"/></svg>`;
     const stCls = p === "spin" ? "spinning" : p === "chosen" ? `chosen ${fx ? "fx" : ""}` : "";
     stage.innerHTML = `${frame()}<section class="m-stage a-stage ${stCls}">${deco}${main}${fx ? `<div class="stage-burst">${confetti(50)}</div>` : ""}</section>${bar}${buddies}${modal}`;
     $("screen").classList.toggle("spinning", p === "spin");
+    $("screen").classList.toggle("bonus", !!G.bz && p !== "end");
     if (p === "spin" || p === "chosen") { if (p === "chosen" && !fx) { spPos = G.hit; spSpread = 1; } spDraw(); }
     const track = $("aTrack");
     if (track && wins && track.scrollWidth > track.clientWidth + 2) {
@@ -608,6 +651,7 @@
     $("setMembers").value = settings.members.join("\n");
     $("setPrizes").value = settings.prizesText;
     $("setBlessings").value = settings.blessings.join("\n");
+    $("setBonusAmt").value = bonusAmt(); $("setBonusName").value = bonusName();
     armReset(false);
     $("viewUrl").value = viewUrl(); $("viewCopy").textContent = "複製";
     $("viewQr").innerHTML = qrImg(viewUrl());
@@ -616,7 +660,7 @@
   }
   function closeSettings() { $("settings").hidden = true; }
   function restart() {
-    clearTimeout(spinTimer); clearTimeout(revealTimer); clearTimeout(pickTimer); revealing = false;
+    clearTimeout(spinTimer); clearTimeout(revealTimer); clearTimeout(pickTimer); clearTimeout(bonusTimer); revealing = false;
     G = newGame(); sync.clearStrokes(); music(null); render(); commit(); closeSettings();
   }
   let armed = false;
@@ -641,7 +685,8 @@
     const prizesText = $("setPrizes").value.trim();
     if (!members.length) { $("setMembers").focus(); return; }
     if (!Sh.parsePrizes(prizesText).length) { $("setPrizes").focus(); return; }
-    settings = { members: [...new Set(members)], prizesText, blessings: $("setBlessings").value.split("\n").map(s => s.trim()).filter(Boolean) };
+    settings = { members: [...new Set(members)], prizesText, blessings: $("setBlessings").value.split("\n").map(s => s.trim()).filter(Boolean),
+      bonusAmt: $("setBonusAmt").value.replace(/\D/g, "").slice(0, 9), bonusName: $("setBonusName").value.trim().slice(0, 20) };
     store.set("sheep-settings", settings);
     restart();
   };
@@ -655,7 +700,7 @@
     const first = !gotMirror; gotMirror = true;
     if (first) { $("banner").hidden = true; renderConn(); }
     const prev = G, g = m.G || {};
-    settings = { ...settings, members: arr(m.members), prizesText: m.prizesText || "" };
+    settings = { ...settings, members: arr(m.members), prizesText: m.prizesText || "", bonusAmt: m.bonusAmt || "", bonusName: m.bonusName || "" };
     phones = m.phones | 0; viewers = m.viewers | 0; viewersReady = m.viewersReady | 0;
     // Firebase 會把 null 和空陣列拿掉，這裡補回來
     G = { phase: "intro", open: false, step: 0, tid: null, current: null, hit: 0, picked: null, blessing: "", prize: null, ...g };
@@ -690,6 +735,7 @@
     }
     render();
     if (p === "picked" && pp !== "picked") Sfx.ding();
+    if (p === "bonusIntro" && pp !== "bonusIntro") Sfx.win(true);
     if (p === "scratch" && pp !== "scratch") Sfx.ready();
   }
   function viewStroke(r, raw) {
@@ -700,7 +746,7 @@
     if (G.sid !== r) return;
     G.strokes = vStrokes.list;
     if (G.phase === "scratch" && pad && !viewBusy) {
-      pad.add(polys); checkCoverage();
+      pad.addSmooth(polys); checkCoverage();
       const now = Date.now(); if (now - lastScratchSfx > 90) { lastScratchSfx = now; Sfx.scratch(); }
     }
   }
@@ -727,6 +773,7 @@
     if (G.phase === "picked") G.phase = "blessing";
     render(); renderConn(); commit();
     addEventListener("resize", () => spDraw());
+    if (G.phase === "bonusIntro") { clearTimeout(bonusTimer); bonusTimer = setTimeout(beginBonusSpin, 2500); }
     if (G.phase === "spin") startSelect();
     else if (G.phase !== "intro") want = "bgm";
     else if (G.open) want = "intro";

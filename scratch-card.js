@@ -102,6 +102,33 @@
       erase(this.covCtx, COV_W, COV_H, p);
     }
   };
+  // 對方傳來的刮痕：依手指移動的順序在 SMOOTH_MS 內一段一段畫出來，看起來像手指在滑，不會一格一格跳。
+  // 「刮開多少」的計算用的小畫布馬上畫完整，自動揭曉不會因此變慢。
+  const SMOOTH_MS = 50;
+  Pad.prototype.addSmooth = function (polys) {
+    const segs = [];
+    for (const p of polys) {
+      this.strokes.push(p);
+      erase(this.covCtx, COV_W, COV_H, p);
+      if (p.length <= 4) segs.push(p);
+      else for (let i = 0; i + 3 < p.length; i += 2) segs.push([p[i], p[i + 1], p[i + 2], p[i + 3]]);
+    }
+    if (!segs.length || this.disabled) { segs.forEach(q => erase(this.ctx, this.c.width, this.c.height, q)); return; }
+    this.queue = (this.queue || []).concat(segs);
+    this.qRate = this.queue.length / SMOOTH_MS;   // 每毫秒畫幾段：排隊中的全部在 SMOOTH_MS 內畫完
+    if (!this.qRaf) {
+      if (!this._drain) this._drain = this.drain.bind(this);
+      this.qT = performance.now();
+      this.qRaf = requestAnimationFrame(this._drain);
+    }
+  };
+  Pad.prototype.drain = function (now) {
+    const dt = Math.max(0, now - this.qT); this.qT = now;
+    let n = Math.max(1, Math.ceil(dt * this.qRate));
+    const W = this.c.width, H = this.c.height;
+    while (n-- > 0 && this.queue.length) erase(this.ctx, W, H, this.queue.shift());
+    this.qRaf = this.queue.length ? requestAnimationFrame(this._drain) : null;
+  };
   // 已刮開的比例 0–1
   Pad.prototype.coverage = function () {
     const d = this.covCtx.getImageData(0, 0, COV_W, COV_H).data;
@@ -112,11 +139,14 @@
   Pad.prototype.fade = function () { this.disabled = true; this.c.classList.add("gone"); };
   Pad.prototype.destroy = function () {
     this.disabled = true;
+    if (this.qRaf) cancelAnimationFrame(this.qRaf);
+    this.qRaf = null; this.queue = [];
     if (this.ro) this.ro.disconnect();
     clearTimeout(this.t);
     if (this.unbind) this.unbind();
   };
-  // 手指／滑鼠刮：邊刮邊畫，每 0.1 秒把新的刮痕整批交給 onStroke（送去電視）
+  // 手指／滑鼠刮：邊刮邊畫，每 0.05 秒把新的刮痕整批交給 onStroke（送去電視）
+  const SEND_MS = 50;
   Pad.prototype.bind = function () {
     const c = this.c;
     let down = false, last = null, pend = null, fresh = false, pid = null;
@@ -131,7 +161,7 @@
       fresh = false;
       pend = down && last ? last.slice() : null;
       if (out.length && this.opts.onStroke) this.opts.onStroke(out);
-      if (down) this.t = setTimeout(flush, 100);
+      if (down) this.t = setTimeout(flush, SEND_MS);
     };
     const onDown = e => {
       if (this.disabled || down) return;
@@ -139,7 +169,7 @@
       try { c.setPointerCapture(e.pointerId); } catch (err) {}
       down = true; pid = e.pointerId; last = pt(e); pend = last.slice(); fresh = true;
       this.add([last.slice()]);
-      clearTimeout(this.t); this.t = setTimeout(flush, 100);
+      clearTimeout(this.t); this.t = setTimeout(flush, SEND_MS);
       if (this.opts.onStart) this.opts.onStart();
     };
     const onMove = e => {
@@ -182,10 +212,12 @@
     return m ? `<span class="sc-num">${esc(m[2])}</span><span class="sc-txt">${esc((m[1] + m[3]).trim())}</span>`
       : `<span class="sc-name">${esc(name)}</span>`;
   }
-  function cardHTML({ tid, who, prize, coat, coatId, foot }) {
-    const t = themeOf(tid);
-    return `<div class="sc-wrap"><div class="sc-card" style="${themeStyle(t)}">
-      <div class="sc-head"><span class="sc-no">${tid + 1}</span><span class="sc-motif"><svg viewBox="0 0 40 40" aria-hidden="true">${motif(t.m)}</svg></span><b>${esc(t.name)}</b><span class="sc-whom">${esc(who)}</span></div>
+  // 加碼卡：金色、號碼圈改成 ★
+  const BONUS_THEME = { name: "加碼大獎", c1: "#C98A12", c2: "#7A4B06", bg: "#FFF4C9", m: "coin" };
+  function cardHTML({ tid, who, prize, coat, coatId, foot, bonus }) {
+    const t = bonus ? BONUS_THEME : themeOf(tid);
+    return `<div class="sc-wrap"><div class="sc-card ${bonus ? "bonus" : ""}" style="${themeStyle(t)}">
+      <div class="sc-head"><span class="sc-no">${bonus ? "★" : tid + 1}</span><span class="sc-motif"><svg viewBox="0 0 40 40" aria-hidden="true">${motif(t.m)}</svg></span><b>${esc(t.name)}</b><span class="sc-whom">${esc(who)}</span></div>
       <div class="sc-area"><div class="sc-prize">${prizeHTML(prize)}</div>${coat ? `<canvas class="sc-coat" id="${coatId}" aria-label="銀漆刮開區"></canvas>` : ""}</div>
       ${foot ? `<div class="sc-foot">${foot}</div>` : ""}
     </div></div>`;
